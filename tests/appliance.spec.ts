@@ -1,5 +1,5 @@
 import { test } from '@playwright/test';
-import { applicationDetails, getPersonalInfo } from '../utils/loan/testData';
+import { applicationDetails, getPersonalInfo, getStorefrontChoice } from '../utils/loan/testData';
 import { applyForStorefrontLoan } from '../utils/loan/storefrontFlow';
 
 test('apply for สินเชื่อเครื่องใช้ไฟฟ้า loan', async ({ page }) => {
@@ -8,7 +8,7 @@ test('apply for สินเชื่อเครื่องใช้ไฟฟ�
 
   await applyForStorefrontLoan(page, {
     entry: { landingBannerAlt: 'bnpl' },
-    product: { itemAlt: 'LED Smart TV Aconatic 32 นิ้ว', termLabel: /ผ่อนชำระ 24 เดือน/ },
+    product: getStorefrontChoice('applianceLoan'),
     personalInfo: personalInfo!,
     applicationDetails,
   });

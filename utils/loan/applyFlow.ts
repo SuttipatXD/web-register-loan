@@ -1,4 +1,4 @@
-import { Page, expect } from '@playwright/test';
+import { Page, expect, test } from '@playwright/test';
 import * as path from 'path';
 import { LoanMenuPage } from '../../pages/loanMenuPage';
 import { EligibilityPage } from '../../pages/eligibilityPage';
@@ -24,7 +24,10 @@ export interface ApplyFlowOptions {
   ownConsentPage?: boolean;
   /** Products with an extra "ภาระหนี้" payment-table page before the eligibility form. */
   hasDebtBurdenPage?: boolean;
-  /** Whether the flow shows the credit-protection insurance step after the documents. */
+  /**
+   * Whether the flow may show the credit-protection insurance step after the documents.
+   * If true but the group goes straight to OTP (ddpm), the step is skipped automatically.
+   */
   hasInsurance: boolean;
   data: LoanApplicationData;
 }
@@ -83,7 +86,25 @@ export async function applyForLoan(page: Page, options: ApplyFlowOptions): Promi
   await documentUploadPage.attachAdditionalDocumentsIfAsked(IMAGES_DIR);
 
   if (options.hasInsurance) {
-    await new InsurancePage(page).confirmInsurance();
+    // Some loan groups (e.g. ddpm) skip the insurance step for the same product and go
+    // straight to OTP, so wait for whichever screen comes first.
+    // When the insurer (TQM) is down, the app shows "ไม่สามารถเชื่อมต่อระบบประกันได้" with a
+    // "continue without insurance" button instead.
+    const insuranceForm = page.getByText('แบบสอบถามสุขภาพ');
+    const insuranceUnavailable = page.getByRole('button', { name: 'ไปต่อโดยไม่สมัครประกัน' });
+    const otpInput = page.getByRole('textbox', { name: 'ใส่รหัส OTP' });
+    await insuranceForm.or(insuranceUnavailable).or(otpInput).first().waitFor({ timeout: 30000 });
+    if (await insuranceForm.isVisible()) {
+      annotateInsurance('มีประกัน');
+      await new InsurancePage(page).confirmInsurance();
+    } else if (await insuranceUnavailable.isVisible()) {
+      annotateInsurance('ไม่มีประกัน — ระบบประกันไม่พร้อมใช้งาน (กด "ไปต่อโดยไม่สมัครประกัน")');
+      await insuranceUnavailable.click();
+    } else {
+      annotateInsurance('ไม่มีประกัน — ระบบไม่แสดงขั้นประกัน ไปหน้า OTP เลย');
+    }
+  } else {
+    annotateInsurance('ไม่มีประกัน — สินค้านี้ไม่มีขั้นประกัน');
   }
 
   // Sends a real SMS to data.personalInfo.primaryPhone — only run this with a phone number you
@@ -92,4 +113,9 @@ export async function applyForLoan(page: Page, options: ApplyFlowOptions): Promi
   await new ContractPage(page).continue();
 
   expect(await new ApplicationResultPage(page).isSuccess()).toBeTruthy();
+}
+
+/** Records in the HTML report whether this run went through the insurance step. */
+function annotateInsurance(description: string): void {
+  test.info().annotations.push({ type: 'ประกัน', description });
 }

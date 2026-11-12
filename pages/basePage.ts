@@ -13,6 +13,17 @@ export class BasePage {
     this.page = page;
   }
 
+  /**
+   * Full URL for a page under the group landing page. baseURL may carry a query string
+   * (e.g. ?referer=btmart&openExternalBrowser=1), so the path goes into the pathname
+   * rather than being appended after the query.
+   */
+  urlFor(path: string): string {
+    const url = new URL(this.baseURL);
+    url.pathname = url.pathname.replace(/\/$/, '') + path;
+    return url.toString();
+  }
+
   async waitForNetworkIdle(): Promise<void> {
     await this.page.waitForLoadState('networkidle');
   }

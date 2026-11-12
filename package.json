@@ -9,6 +9,7 @@
     "test:subdistrict": "LOAN_GROUP=subdistrict playwright test",
     "test:ddpm": "LOAN_GROUP=ddpm playwright test",
     "test:osm": "LOAN_GROUP=osm playwright test",
+    "test:register:ddpm": "LOAN_GROUP=ddpm playwright test tests/register.spec.ts",
     "test:register:moih": "LOAN_GROUP=moih playwright test tests/register.spec.ts",
     "test:mobile:moih": "LOAN_GROUP=moih playwright test tests/mobile.spec.ts",
     "test:tanjai:moih": "LOAN_GROUP=moih playwright test tests/tanjai.spec.ts",

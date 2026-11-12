@@ -63,6 +63,39 @@ const applicantOverrides: Partial<Record<LoanProduct, Partial<PersonalInfo>>> =
     },
   };
 
+/** The loan group under test (LOAN_GROUP env var), e.g. "moih", "ddpm"; defaults to "moih". */
+export const currentLoanGroup = (process.env.LOAN_GROUP || "moih").toLowerCase();
+
+/**
+ * What to pick on the storefront (product list → product detail), per product and loan group.
+ * - `itemAlt`: the product image's alt text on the list.
+ * - `term`: the installment-term button, e.g. /ผ่อนชำระ 24 เดือน/.
+ * Leave a group (or a field) out to take the storefront's default: the first product listed
+ * and the first term offered — each group's storefront stocks different items.
+ */
+export interface StorefrontChoice {
+  itemAlt?: string;
+  term?: RegExp;
+}
+
+const storefrontChoices: Partial<
+  Record<LoanProduct, Record<string, StorefrontChoice>>
+> = {
+  mobileInstallment: {
+    moih: { itemAlt: "Galaxy A17 8/128", term: /ผ่อนชำระ 24 เดือน/ },
+    ddpm: { itemAlt: "Galaxy A17 8/128", term: /ผ่อนชำระ 24 เดือน/ },
+  },
+  applianceLoan: {
+    moih: { itemAlt: "LED Smart TV Aconatic 32 นิ้ว", term: /ผ่อนชำระ 24 เดือน/ },
+    ddpm: { itemAlt: "ตู้เย็นสองประตู รุ่น AN-FR112", term: /ผ่อนชำระ 24 เดือน/ },
+  },
+};
+
+/** The storefront choice for `product` in the current loan group; {} means "use the defaults". */
+export function getStorefrontChoice(product: LoanProduct): StorefrontChoice {
+  return storefrontChoices[product]?.[currentLoanGroup] ?? {};
+}
+
 export const desiredCreditAmount = "10000";
 
 export const applicationDetails: ApplicationDetails = {

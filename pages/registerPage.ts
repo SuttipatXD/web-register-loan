@@ -16,7 +16,7 @@ export class RegisterPage extends BasePage {
   }
 
   async goto(): Promise<Response | null> {
-    return this.page.goto(`${this.baseURL}${this.path}`);
+    return this.page.goto(this.urlFor(this.path));
   }
 
   async waitForAppLoad(): Promise<void> {

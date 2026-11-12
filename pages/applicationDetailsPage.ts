@@ -1,4 +1,4 @@
-import { Page, Locator } from '@playwright/test';
+import { Page, Locator, expect } from '@playwright/test';
 import { BasePage } from './basePage';
 
 export interface Address {
@@ -213,7 +213,10 @@ export class ApplicationDetailsPage extends BasePage {
   /** Picks the referral-source option whose text contains `text` (whitespace-normalised). */
   async selectReferralSource(text: string): Promise<void> {
     const normalise = (t: string) => t.replace(/\s+/g, '');
-    const labels = await this.referralSourceSelect.locator('option').allTextContents();
+    const options = this.referralSourceSelect.locator('option');
+    // Options load asynchronously; allTextContents() doesn't wait, so wait for more than the placeholder.
+    await expect.poll(() => options.count(), { timeout: 15000 }).toBeGreaterThan(1);
+    const labels = await options.allTextContents();
     const match = labels.find((l) => normalise(l).includes(normalise(text)));
     if (!match) {
       throw new Error(`Referral source "${text}" not found in: ${labels.join(' | ')}`);
