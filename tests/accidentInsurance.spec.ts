@@ -32,7 +32,7 @@ function trackOtpSends(page: Page): { count: number } {
   return sent;
 }
 
-test.describe(`CR IT-SV-20260925-03 ประกันอุบัติเหตุฟรี (TQM) กลุ่ม ${currentLoanGroup}`, () => {
+test.describe(`ประกันอุบัติเหตุฟรี (TQM) กลุ่ม ${currentLoanGroup}`, () => {
   let insurance: AccidentInsurancePage;
 
   test.beforeEach(async ({ page }) => {
