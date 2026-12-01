@@ -10,14 +10,14 @@ import { currentLoanGroup, getAccidentInsuranceApplicant } from '../utils/loan/t
  */
 const SIT_OTP = '123456';
 
-test.describe(`ประกันอุบัติเหตุฟรี (${currentLoanGroup})`, () => {
+test.describe(`CR IT-SV-20260925-03 ประกันอุบัติเหตุฟรี (TQM) กลุ่ม ${currentLoanGroup}`, () => {
   let insurance: AccidentInsurancePage;
 
   test.beforeEach(async ({ page }) => {
     insurance = new AccidentInsurancePage(page);
   });
 
-  test('intro page shows the coverage and the 3 sign-up steps, and leads to the form', async ({ page }) => {
+  test('TC01 หน้าแนะนำ: แสดงแบนเนอร์ประกันฟรีและขั้นตอนสมัคร 3 ขั้น กด "ยืนยันรับสิทธิ์ฟรีทันที" แล้วไปหน้ากรอกข้อมูล', async ({ page }) => {
     await insurance.gotoIntro();
 
     await expect(page.getByAltText(/ประกันฟรี ไม่มีค่าใช้จ่าย/)).toBeVisible();
@@ -30,7 +30,7 @@ test.describe(`ประกันอุบัติเหตุฟรี (${curr
     await expect(page.getByRole('heading', { name: 'ข้อมูลส่วนบุคคล' })).toBeVisible();
   });
 
-  test('form shows the consent text and insurance conditions, with no consent pre-selected', async ({ page }) => {
+  test('TC02 หน้ากรอกข้อมูล: แสดงข้อความยินยอมและเงื่อนไขประกันครบ และยังไม่มีการเลือก "รับสิทธิ์" หรือ "ไม่รับสิทธิ์" ไว้ก่อน', async ({ page }) => {
     await page.goto(insurance.portalUrl('/register'), { waitUntil: 'networkidle' });
 
     await expect(page.getByRole('heading', { name: 'สังกัดกรมปกครอง/ศูนย์ อปพร.' })).toBeVisible();
@@ -55,7 +55,7 @@ test.describe(`ประกันอุบัติเหตุฟรี (${curr
     await expect(insurance.declineConsentRadio).not.toBeChecked();
   });
 
-  test('submitting an empty form flags every required field and the consent, without sending an OTP', async ({ page }) => {
+  test('TC03 ไม่กรอกข้อมูลแล้วกด "รับรหัส OTP": ทุกช่องแจ้ง "กรุณากรอกข้อมูลให้ครบถ้วน" ส่วนยินยอมแจ้ง "กรุณายอมรับข้อตกลง" และไม่ส่ง OTP', async ({ page }) => {
     await page.goto(insurance.portalUrl('/register'), { waitUntil: 'networkidle' });
     let otpSent = false;
     page.on('request', (r) => { if (r.url().includes('/api/otp/send')) otpSent = true; });
@@ -69,7 +69,7 @@ test.describe(`ประกันอุบัติเหตุฟรี (${curr
     expect(otpSent).toBe(false);
   });
 
-  test('choosing "ไม่รับสิทธิ์" blocks the sign-up, without sending an OTP', async ({ page }) => {
+  test('TC04 กรอกครบแต่เลือก "ไม่รับสิทธิ์" แล้วกด "รับรหัส OTP": แจ้ง "กรุณายอมรับข้อตกลง" ไปต่อไม่ได้ และไม่ส่ง OTP', async ({ page }) => {
     await page.goto(insurance.portalUrl('/register'), { waitUntil: 'networkidle' });
     let otpSent = false;
     page.on('request', (r) => { if (r.url().includes('/api/otp/send')) otpSent = true; });
@@ -84,7 +84,7 @@ test.describe(`ประกันอุบัติเหตุฟรี (${curr
     expect(otpSent).toBe(false);
   });
 
-  test('accepting the consent and confirming the OTP registers the applicant', async ({ page }) => {
+  test('TC05 กรอกครบ เลือก "รับสิทธิ์" และยืนยัน OTP: ลงทะเบียนสำเร็จ ข้อมูลที่ส่งตรงกับที่กรอก และแสดงหน้าแจ้งว่าจะได้รับ SMS ยืนยัน', async ({ page }) => {
     const applicant = getAccidentInsuranceApplicant();
     test.info().annotations.push({ type: 'ข้อมูลทดสอบ', description: `เลขบัตร ${applicant.idNumber}` });
 
