@@ -15,6 +15,7 @@
 | [tests/tanjai.spec.ts](tests/tanjai.spec.ts) | สมัครสินเชื่อ **มือถือทันใจ** | เมนู tgf → storefront consent → ตรวจสอบคุณสมบัติ → PDPA → รายละเอียดใบสมัคร (ไม่มีหน้าเลือกสินค้า เลือกที่ร้านภายหลัง) → เอกสาร → OTP → สัญญา → "ระบบได้รับการสมัครแล้ว" |
 | [tests/appliance.spec.ts](tests/appliance.spec.ts) | สมัครสินเชื่อ **เครื่องใช้ไฟฟ้า** (แบนเนอร์ bnpl) | เหมือนมือถือผ่อนสินค้า แต่เลือกสินค้าเป็นเครื่องใช้ไฟฟ้า ผู้สมัครคือ เอคือ อาศิระกุล (ไม่ทราบวัน/เดือนเกิด ระบุเฉพาะปี) |
 | [tests/mobile.spec.ts](tests/mobile.spec.ts) | สมัครสินเชื่อ **มือถือผ่อนสินค้า** | storefront → ตรวจสอบคุณสมบัติ → PDPA → เลือกสินค้า (Galaxy A17, ผ่อน 24 เดือน) → รายละเอียดใบสมัคร → เอกสาร → OTP → สัญญา → ผลลัพธ์ (ไม่มีขั้นประกัน) |
+| [tests/accidentInsurance.spec.ts](tests/accidentInsurance.spec.ts) | **ประกันอุบัติเหตุฟรี** (CR IT-SV-20260925-03, TQM) กลุ่ม ddpm / moih | หน้าแนะนำ → ฟอร์มข้อมูลส่วนบุคคล + สังกัด + consent (เช็กข้อความ, ไม่มีค่าเลือกไว้ก่อน, ฟอร์มว่าง, ไม่รับสิทธิ์) → OTP → หน้าสำเร็จ (`/portal/<กลุ่ม>/accident-insurance`) |
 
 ## ติดตั้ง
 
@@ -47,6 +48,7 @@ BASE_URL_OSM=https://app-sit.boontermeasycash.com:8443/register/osm
 | `npm run test:mobile:moih` | เฉพาะมือถือผ่อนสินค้า (moih) |
 | `npm run test:tanjai:moih` | เฉพาะมือถือทันใจ (moih) |
 | `npm run test:kaset:moih` / `test:car:moih` / `test:land:moih` | เฉพาะเกษตรสุขใจ / ทะเบียนรถแลกเงิน / โฉนดแลกเงิน (moih) |
+| `npm run test:accident:ddpm` / `test:accident:moih` | เฉพาะประกันอุบัติเหตุฟรี (อปพร. / กรมปกครอง) |
 | `npm test` | ทั้งหมด ใช้ `BASE_URL` / ค่า default |
 | `npm run test:headed` | เปิดเบราว์เซอร์ให้เห็นระหว่างรัน |
 | `npm run report` | เปิดรายงาน HTML |

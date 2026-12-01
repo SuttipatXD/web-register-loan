@@ -1,4 +1,5 @@
 import { PersonalInfo, ApplicationDetails, LoanApplicationData } from "./types";
+import type { AccidentInsuranceApplicant } from "../../pages/accidentInsurancePage";
 import { sharedInsuranceInfo } from "./insurance";
 import { generateThaiIdNumber } from "./generateThaiId";
 
@@ -182,5 +183,21 @@ export function getLoanTestData(
     personalInfo: info,
     insurance: sharedInsuranceInfo,
     applicationDetails,
+  };
+}
+
+/**
+ * Applicant for the free accident insurance (CR IT-SV-20260925-03). A fresh ID each call, so
+ * every run is a first-time registration; the phone receives the real OTP SMS. Born 2540, so
+ * within the insurance's 18–60 age condition.
+ */
+export function getAccidentInsuranceApplicant(): AccidentInsuranceApplicant {
+  return {
+    idNumber: generateThaiIdNumber(),
+    firstname: "ประกันอุบัติเหตุ",
+    surname: "ทดสอบ",
+    dateOfBirth: "01/01/2540",
+    primaryPhone: personalInfo.primaryPhone,
+    affiliation: "ศูนย์ อปพร. ทดสอบ",
   };
 }

@@ -21,6 +21,8 @@
     "test:car:moih": "LOAN_GROUP=moih playwright test tests/car.spec.ts",
     "test:referral:moih": "LOAN_GROUP=moih playwright test tests/referral.spec.ts",
     "test:land:moih": "LOAN_GROUP=moih playwright test tests/land.spec.ts",
+    "test:accident:ddpm": "LOAN_GROUP=ddpm playwright test tests/accidentInsurance.spec.ts",
+    "test:accident:moih": "LOAN_GROUP=moih playwright test tests/accidentInsurance.spec.ts",
     "test:mobile:subdistrict": "LOAN_GROUP=subdistrict playwright test tests/mobile.spec.ts",
     "test:register:osm": "LOAN_GROUP=osm playwright test tests/register.spec.ts",
     "test:register:rpho": "LOAN_GROUP=rpho playwright test tests/register.spec.ts",
