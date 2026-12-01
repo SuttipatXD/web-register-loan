@@ -191,7 +191,9 @@ export function getLoanTestData(
  * every run is a first-time registration; the phone receives the real OTP SMS. Born 2540, so
  * within the insurance's 18–60 age condition.
  */
-export function getAccidentInsuranceApplicant(): AccidentInsuranceApplicant {
+export function getAccidentInsuranceApplicant(
+  overrides: Partial<AccidentInsuranceApplicant> = {},
+): AccidentInsuranceApplicant {
   return {
     idNumber: generateThaiIdNumber(),
     firstname: "ประกันอุบัติเหตุ",
@@ -199,5 +201,6 @@ export function getAccidentInsuranceApplicant(): AccidentInsuranceApplicant {
     dateOfBirth: "01/01/2540",
     primaryPhone: personalInfo.primaryPhone,
     affiliation: "ศูนย์ อปพร. ทดสอบ",
+    ...overrides,
   };
 }
