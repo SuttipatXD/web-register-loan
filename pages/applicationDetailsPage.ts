@@ -48,6 +48,8 @@ export class ApplicationDetailsPage extends BasePage {
   readonly occupationSelect: Locator;
   readonly officeNameSelect: Locator;
   readonly positionSelect: Locator;
+  readonly workTenureSelect: Locator;
+  readonly departmentSelect: Locator;
   readonly noMoreThanThreeInstitutionsRadio: Locator;
   readonly incomeBankSelect: Locator;
   readonly noSecondaryIncomeRadio: Locator;
@@ -109,6 +111,11 @@ export class ApplicationDetailsPage extends BasePage {
     this.occupationSelect = page.locator('#cus_occupation');
     this.officeNameSelect = page.locator('#cus_office_name');
     this.positionSelect = page.locator('#cus_position');
+    // Only on some groups' forms (e.g. fda); id unknown, so match by label.
+    this.workTenureSelect = page.getByRole('combobox', { name: /^อายุงาน/ });
+    // "สังกัด" is a pre-filled textbox on some groups (fda) but a dropdown on others (rpho_other).
+    // Anchored so it doesn't match "สังกัดหน่วยงานใด".
+    this.departmentSelect = page.getByRole('combobox', { name: /^สังกัด\s*\*?$/ });
     this.noMoreThanThreeInstitutionsRadio = page.locator('#check_financial_nomore');
     this.incomeBankSelect = page.locator('#bank_id_income');
     this.noSecondaryIncomeRadio = page.locator('#check_sub_income_N');
@@ -265,6 +272,12 @@ export class ApplicationDetailsPage extends BasePage {
     await this.occupationSelect.selectOption({ index: 1 });
     await this.officeNameSelect.selectOption({ index: 1 });
     await this.positionSelect.selectOption({ index: 1 });
+    if ((await this.departmentSelect.count()) && !(await this.departmentSelect.inputValue())) {
+      await this.departmentSelect.selectOption({ index: 1 });
+    }
+    if (await this.workTenureSelect.count()) {
+      await this.workTenureSelect.selectOption({ label: 'มากกว่า 1 ปีขึ้นไป' });
+    }
 
     await this.noMoreThanThreeInstitutionsRadio.check();
     await this.incomeBankSelect.selectOption({ index: 1 });
@@ -321,6 +334,43 @@ export class ApplicationDetailsPage extends BasePage {
   }
 
   /**
+   * The guarantor's version of this form (/guarantee/form, "ยืนยันการค้ำประกันสินเชื่อ"): same field
+   * ids, but no workplace name, salary payday, references or delivery sections, and the bank,
+   * account name and consent checkboxes come pre-filled (verified live on rpho).
+   */
+  async fillGuarantee(info: ApplicationDetails): Promise<void> {
+    await this.referralSourceSelect.selectOption({ index: 1 });
+    if (!(await this.objectiveSelect.inputValue())) {
+      await this.objectiveSelect.selectOption({ index: 1 });
+    }
+    await this.provinceSelect.selectOption({ label: info.homeAddress.provinceLabel });
+    await this.amphurSelect.selectOption({ index: 1 });
+    await this.districtSelect.selectOption({ index: 1 });
+    await this.houseNumberInput.pressSequentially(info.homeAddress.houseNumber);
+    await this.sameAsHomeForCurrentCheckbox.check();
+    await this.sameAsHomeForWorkCheckbox.check();
+
+    await this.occupationSelect.selectOption({ index: 1 });
+    await this.positionSelect.selectOption({ index: 1 });
+    await this.noMoreThanThreeInstitutionsRadio.check();
+    await this.affiliatedAgencySelect.selectOption({ index: 1 });
+    await this.salaryRoundsSelect.selectOption({ index: 1 });
+    if (await this.salaryPaymentDateInput.isVisible()) {
+      await this.fillSalaryPaymentRound1();
+    }
+    await this.monthlyDebtRangeSelect.selectOption({ index: 1 });
+    await this.monthlyDebtDeductionInput.pressSequentially(info.monthlyDebtDeduction);
+    await this.appointmentYearSelect.selectOption({ index: 1 });
+    await this.appointmentMonthSelect.selectOption({ index: 1 });
+    await this.bankAccountNumberInput.pressSequentially(info.bankAccountNumber);
+    await this.bankBranchInput.pressSequentially(info.bankBranch);
+
+    for (const consent of ['#is_consent_refer2', '#confirm_2', '#confirm_4']) {
+      await this.page.locator(consent).check();
+    }
+  }
+
+  /**
    * The "ถัดไป" button can still read as disabled for a moment after the last field's fill,
    * since React's validation state doesn't update perfectly synchronously with ~40 fields —
    * clicking immediately sometimes lands on the stale disabled state and silently no-ops,
@@ -332,14 +382,31 @@ export class ApplicationDetailsPage extends BasePage {
    * showing correctly filled values) — most likely a server-side validation bounce-back on
    * an intermittent field rather than a client-side timing issue. Confirming the URL actually
    * changed, and retrying the whole poll-then-click if it didn't, recovers from that case.
+   *
+   * Except when SIT has already accepted the form: under load it can take longer than the wait
+   * to move on, and clicking again then only gets "ท่านทำรายการสำเร็จแล้ว ไม่สามารถทำรายการใหม่ได้"
+   * with the button disabled. Once that message shows, stop clicking and just wait for the move.
    */
   async submitAndContinue(): Promise<void> {
     const startUrl = this.page.url();
     const left = () => this.page.url() !== startUrl;
+    const alreadySubmitted = this.page.getByText('ท่านทำรายการสำเร็จแล้ว');
     for (let attempt = 0; attempt < 3; attempt++) {
       // A slow navigation can land after the previous attempt gave up waiting; the button is
       // gone by then, so check the URL first and never wait unbounded on the (detached) button.
       if (left()) return;
+      if (await alreadySubmitted.isVisible()) {
+        const moved = await this.page
+          .waitForURL((url) => url.toString() !== startUrl, { timeout: 45000 })
+          .then(() => true)
+          .catch(() => false);
+        if (moved) return;
+        throw new Error(
+          'ApplicationDetailsPage: SIT says "ท่านทำรายการสำเร็จแล้ว ไม่สามารถทำรายการใหม่ได้" and did not ' +
+            'move on within 45s — this ID number most likely already has an application on SIT ' +
+            '(use an unused ID), or SIT is very slow to move on after accepting the form.'
+        );
+      }
       const deadline = Date.now() + 10000;
       while (
         Date.now() < deadline &&

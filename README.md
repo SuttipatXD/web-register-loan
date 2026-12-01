@@ -33,7 +33,7 @@ BASE_URL_MOIH=https://app-sit.boontermeasycash.com:8443/register/moih
 BASE_URL_OSM=https://app-sit.boontermeasycash.com:8443/register/osm
 ```
 
-ตัวแปร `LOAN_GROUP` (`moih` / `osm`) เป็นตัวเลือกว่าใช้ `BASE_URL_<กลุ่ม>` ตัวไหน ถ้าไม่ตั้งจะใช้ `BASE_URL` และถ้าไม่มีอีกจะใช้ค่า default ของ moih
+ตัวแปร `LOAN_GROUP` (`moih` / `osm` / `subdistrict` / `ddpm` / `rpho` / `rpho_other` / `fda`) เป็นตัวเลือกว่าใช้ `BASE_URL_<กลุ่ม>` ตัวไหน ถ้าไม่ตั้งจะใช้ `BASE_URL` และถ้าไม่มีอีกจะใช้ค่า default ของ moih
 การเลือกทำใน [pages/basePage.ts](pages/basePage.ts) เพิ่มกลุ่มใหม่ได้โดยเพิ่ม `BASE_URL_<ชื่อ>` แล้วเพิ่ม script
 
 ## คำสั่งรันเทส
@@ -42,7 +42,8 @@ BASE_URL_OSM=https://app-sit.boontermeasycash.com:8443/register/osm
 |---|---|
 | `npm run test:moih` | เทสทั้งหมดของกลุ่ม moih |
 | `npm run test:osm` | เทสทั้งหมดของกลุ่ม osm |
-| `npm run test:register:moih` / `test:register:osm` | เฉพาะแฮปปี้ทวีคูณ + เปิดหน้าลงทะเบียน |
+| `npm run test:rpho` / `test:rpho_other` / `test:fda` | เทสทั้งหมดของกลุ่ม rpho / rpho_other / fda |
+| `npm run test:register:<กลุ่ม>` (moih / osm / ddpm / rpho / rpho_other / fda) | เฉพาะแฮปปี้ทวีคูณ + เปิดหน้าลงทะเบียน |
 | `npm run test:mobile:moih` | เฉพาะมือถือผ่อนสินค้า (moih) |
 | `npm run test:tanjai:moih` | เฉพาะมือถือทันใจ (moih) |
 | `npm run test:kaset:moih` / `test:car:moih` / `test:land:moih` | เฉพาะเกษตรสุขใจ / ทะเบียนรถแลกเงิน / โฉนดแลกเงิน (moih) |

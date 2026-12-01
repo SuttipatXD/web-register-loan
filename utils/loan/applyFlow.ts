@@ -5,7 +5,7 @@ import { EligibilityPage } from '../../pages/eligibilityPage';
 import { PersonalInfoPage } from '../../pages/personalInfoPage';
 import { DataConsentPage } from '../../pages/dataConsentPage';
 import { ApplicationDetailsPage } from '../../pages/applicationDetailsPage';
-import { DocumentUploadPage } from '../../pages/documentUploadPage';
+import { DocumentUploadPage, KycPhotos } from '../../pages/documentUploadPage';
 import { InsurancePage } from '../../pages/insurancePage';
 import { OtpPage } from '../../pages/otpPage';
 import { ContractPage } from '../../pages/contractPage';
@@ -30,6 +30,13 @@ export interface ApplyFlowOptions {
    */
   hasInsurance: boolean;
   data: LoanApplicationData;
+  /** ID-card / selfie photos to upload; defaults to idCard2.jpeg + face.png. */
+  kycPhotos?: KycPhotos;
+  /**
+   * Replaces the documents step and ends the flow there (no submit, OTP or contract): for tests
+   * of the upload itself, e.g. TC_033 (the same photo in two slots). Called once the checklist is up.
+   */
+  atDocuments?: (documents: DocumentUploadPage) => Promise<void>;
 }
 
 /**
@@ -80,7 +87,11 @@ export async function applyForLoan(page: Page, options: ApplyFlowOptions): Promi
 
   const documentUploadPage = new DocumentUploadPage(page);
   await documentUploadPage.triggerCameraAndExpectDenied();
-  const attachedCount = await documentUploadPage.attachPhotosUntilQuotaReached(IMAGES_DIR);
+  if (options.atDocuments) {
+    await options.atDocuments(documentUploadPage);
+    return;
+  }
+  const attachedCount = await documentUploadPage.attachPhotosUntilQuotaReached(IMAGES_DIR, options.kycPhotos);
   expect(attachedCount).toBeGreaterThan(0);
   await documentUploadPage.submit();
   await documentUploadPage.attachAdditionalDocumentsIfAsked(IMAGES_DIR);

@@ -56,9 +56,8 @@ const applicantOverrides: Partial<Record<LoanProduct, Partial<PersonalInfo>>> =
       surname: "อาศิระกุล",
       idNumber: generateThaiIdNumber(),
       idLaserCode: "JC4187585306",
-      // Born 1990-04-01 (พ.ศ. 2533); the day is entered as unknown, month and year are picked.
+      // Born 1990-04-01 (พ.ศ. 2533); the full date is picked — no "ไม่ทราบวันที่เกิด" checkbox.
       dateOfBirth: "01/04/2533",
-      birthDayUnknown: true,
       monthlyIncome: "50000",
     },
   };
