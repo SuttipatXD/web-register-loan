@@ -143,13 +143,16 @@ export function getPersonalInfo(product: LoanProduct): PersonalInfo | null {
     idNumber: generateThaiIdNumber(),
     firstname: loanApplicantNames[product],
     surname: "ทดสอบ",
+    // The guarantor filled in `personalInfo.guarantor` (also used by tests/guarantorConsent.spec.ts)
+    // wins; fields left out, and the whole guarantor when none is filled, fall back to generated ones.
     guarantor: {
-      idNumber: generateThaiIdNumber(),
       titlePrefix: "นาย",
       firstname: "ผู้ค้ำ",
       surname: "ทดสอบ",
       dateOfBirth: "01/01/2530",
       primaryPhone: personalInfo.primaryPhone,
+      ...personalInfo.guarantor,
+      idNumber: personalInfo.guarantor?.idNumber || generateThaiIdNumber(),
     },
     ...applicantOverrides[product],
   };

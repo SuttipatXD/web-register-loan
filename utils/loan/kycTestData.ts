@@ -40,7 +40,7 @@ export interface KycScenario {
  */
 export const kycScenarios: Record<KycScenarioKey, KycScenario> = {
   A: {
-    title: "ผ่านทุกอย่าง (OCR / Face Compare / AI)",
+    title: "บัตรและรูปถ่ายชัดเจน เป็นคนเดียวกับบนบัตร ต้องผ่านการตรวจทุกอย่าง",
     testType: "Positive",
     expected: { ocr: true, faceCompare: true, ai: true },
     photoDescription:
@@ -50,7 +50,7 @@ export const kycScenarios: Record<KycScenarioKey, KycScenario> = {
     idCardFromApplicant: true,
   },
   B: {
-    title: "ไม่ผ่านทุกอย่าง (OCR / Face Compare / AI)",
+    title: "บัตรไม่ชัดและรูปถ่ายมี 2 คน ต้องไม่ผ่านการตรวจทุกอย่าง",
     testType: "Negative",
     expected: { ocr: false, faceCompare: false, ai: false },
     photoDescription: "บัตรประชาชนไม่ชัดเจน + รูปถ่ายตัวเองมี 2 คน",
@@ -60,7 +60,7 @@ export const kycScenarios: Record<KycScenarioKey, KycScenario> = {
     },
   },
   C: {
-    title: "ผ่านบางอย่าง (OCR ผ่าน / Face Compare ไม่ผ่าน / AI ไม่ผ่าน)",
+    title: "บัตรชัดแต่รูปถ่ายไม่ชัดมีเงาสะท้อน ต้องผ่านเฉพาะการอ่านบัตร",
     testType: "Negative",
     expected: { ocr: true, faceCompare: false, ai: false },
     photoDescription:
@@ -69,7 +69,7 @@ export const kycScenarios: Record<KycScenarioKey, KycScenario> = {
     idCardFromApplicant: true,
   },
   D: {
-    title: "ผ่านบางอย่าง (OCR ผ่าน / Face Compare ไม่ผ่าน / AI ผ่าน)",
+    title: "บัตรและรูปถ่ายชัดแต่เป็นคนละคนกัน ต้องไม่ผ่านการเทียบใบหน้า",
     testType: "Negative",
     expected: { ocr: true, faceCompare: false, ai: true },
     photoDescription:

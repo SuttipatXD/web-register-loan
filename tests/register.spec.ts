@@ -2,8 +2,14 @@ import { test, expect } from '@playwright/test';
 import { RegisterPage } from '../pages/registerPage';
 import { getLoanTestData } from '../utils/loan/testData';
 import { applyForLoan } from '../utils/loan/applyFlow';
+import { describeCase } from '../utils/describeCase';
 
-test('should open the registration page and load successfully', async ({ page }) => {
+test('เปิดหน้าสมัครสินเชื่อของกลุ่มได้ และหน้าโหลดขึ้นปกติ', async ({ page }) => {
+  describeCase({
+    rule: 'หน้าแรกของกลุ่มสินเชื่อ (/register/<กลุ่ม>) ต้องเปิดได้และแสดงเมนูสินเชื่อ',
+    steps: 'เปิดหน้า /register/<กลุ่ม> → รอหน้าโหลดเสร็จ',
+    expected: 'เซิร์ฟเวอร์ตอบสำเร็จ และหน้าแสดงขึ้นครบ',
+  });
   const registerPage = new RegisterPage(page);
 
   const response = await registerPage.goto();
@@ -14,11 +20,17 @@ test('should open the registration page and load successfully', async ({ page })
   expect(await registerPage.isPageLoaded()).toBeTruthy();
 });
 
-test('apply for แฮปปี้ทวีคูณ loan: camera denied, gallery upload to quota, through to completed result', async ({
+test('สมัครสินเชื่อเงินสดสุขใจ: ไม่ให้สิทธิ์กล้อง อัปโหลดรูปจากแกลเลอรีจนครบโควต้า แล้วสมัครจนได้ผลการสมัคร', async ({
   page,
 }) => {
   const data = getLoanTestData('happyTavikoon');
   test.skip(!data, 'Set QA-approved personal info in utils/loan/testData.ts first.');
+  describeCase({
+    rule: 'ถ้าไม่ให้สิทธิ์กล้อง ระบบต้องให้ผู้สมัครเลือกรูปจากแกลเลอรีแทน แต่ละช่องอัปโหลดได้ 3 ครั้ง ผู้กู้ 1 เลขบัตรสมัครได้ครั้งเดียวบน SIT จึงสุ่มเลขบัตรใหม่ทุกครั้ง',
+    prerequisite: 'ต้องใส่เลขบัตร laser code และเบอร์โทร (ข้อมูลที่ QA อนุมัติ) ใน utils/loan/testData.ts ไม่เช่นนั้นเคสถูกข้าม',
+    steps: 'เมนูสุขใจ → ยอมรับเงื่อนไข → กรอกข้อมูลส่วนบุคคล → ยินยอมข้อมูล → กรอกรายละเอียด → กดถ่ายภาพ (ปฏิเสธกล้อง) → เลือกรูปบัตรและเซลฟี่จากแกลเลอรี → (ประกัน) → ใส่ OTP 123456 → ตรวจสัญญา',
+    expected: 'ขึ้นหน้าผลการสมัครว่าสมัครสำเร็จ',
+  });
 
   await applyForLoan(page, { menuSlug: 'sukjai', hasInsurance: true, data: data! });
 });

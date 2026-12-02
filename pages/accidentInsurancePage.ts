@@ -90,6 +90,12 @@ export class AccidentInsurancePage extends BasePage {
     await this.affiliationInput.pressSequentially(applicant.affiliation);
   }
 
+  /** Fills the form and picks "รับสิทธิ์" — the usual start of every sign-up test. */
+  async fillAndAccept(applicant: AccidentInsuranceApplicant): Promise<void> {
+    await this.fill(applicant);
+    await this.chooseConsent(true);
+  }
+
   /**
    * "ไม่ทราบวันที่ และ เดือนเกิด": tick it (by its label), then the calendar is a decade-paged year
    * picker; the field then reads '--/--/<year>'.

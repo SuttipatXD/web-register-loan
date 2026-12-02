@@ -1,4 +1,4 @@
-import { BrowserContext } from '@playwright/test';
+import { Browser, BrowserContext } from '@playwright/test';
 import * as fs from 'fs';
 import * as path from 'path';
 
@@ -238,5 +238,23 @@ export async function renderIdCardImage(
     return outFile;
   } finally {
     await page.close();
+  }
+}
+
+/**
+ * `renderIdCardImage` in a throwaway browser context, so the drawing page isn't recorded as a
+ * second video of the test. Returns the saved JPEG's path.
+ */
+export async function drawIdCard(
+  browser: Browser,
+  holder: IdCardHolder,
+  outFile: string,
+  options: IdCardImageOptions = {},
+): Promise<string> {
+  const context = await browser.newContext();
+  try {
+    return await renderIdCardImage(context, holder, outFile, new Date(), options);
+  } finally {
+    await context.close();
   }
 }

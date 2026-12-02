@@ -1,10 +1,11 @@
 import { expect, Page, test } from '@playwright/test';
 import * as path from 'path';
-import { renderIdCardImage } from '../utils/loan/idCardImage';
+import { drawIdCard } from '../utils/loan/idCardImage';
 import { KycPhotos } from '../pages/documentUploadPage';
 import { applyForLoan } from '../utils/loan/applyFlow';
 import { applyForStorefrontLoan } from '../utils/loan/storefrontFlow';
 import { confirmGuarantee } from '../utils/loan/guaranteeFlow';
+import { describeCase } from '../utils/describeCase';
 import { generateThaiIdNumber } from '../utils/loan/generateThaiId';
 import {
   applicationDetails,
@@ -17,7 +18,6 @@ import {
 } from '../utils/loan/testData';
 import {
   consentMenuCases,
-  expectedAmloText,
   guaranteeDefaults,
   guaranteeLoanProduct,
   hasSheetData,
@@ -120,10 +120,31 @@ function dataFor(product: LoanProduct, kase: KycCase) {
   };
 }
 
+/** The three KYC checks in plain words, for the HTML report. */
+const KYC_RULE =
+  'ระบบ KYC ตรวจรูปที่แนบ 3 อย่าง: OCR (ข้อมูลบนบัตรตรงกับที่กรอก), Face Compare (หน้าในรูปถ่ายตรงกับหน้าบนบัตร), AI (รูปชัดเจนและไม่ผิดปกติ) ' +
+  'ผลตรวจดูได้ใน AMLO เท่านั้น ไม่แสดงบนหน้าเว็บ เลขบัตรผู้กู้ผู้ค้ำสุ่มใหม่ทุกครั้งเพราะ SIT รับสมัคร 1 ครั้งต่อเลขบัตร';
+
+function plainKycResult(scenario: (typeof kycScenarios)[keyof typeof kycScenarios]): string {
+  const r = (ok: boolean) => (ok ? 'ผ่าน' : 'ไม่ผ่าน');
+  const { ocr, faceCompare, ai } = scenario.expected;
+  return `ใน AMLO: อ่านข้อมูลบัตร (OCR) ${r(ocr)} / เทียบใบหน้า (Face Compare) ${r(faceCompare)} / AI ตรวจรูป ${r(ai)}`;
+}
+
+function testTypeLabel(type: 'Positive' | 'Negative'): string {
+  return type === 'Positive' ? 'กรณีปกติ' : 'กรณีที่ต้องไม่ผ่าน';
+}
+
 function annotate(kase: KycCase): void {
   const scenario = kycScenarios[kase.scenario];
   const people = [`ผู้กู้ ${kase.applicant.idNumber} / ${kase.applicant.phone}`];
   if (kase.guarantor) people.push(`ผู้ค้ำ ${kase.guarantor.idNumber} / ${kase.guarantor.phone}`);
+  describeCase({
+    rule: KYC_RULE,
+    prerequisite: 'ต้องใส่เลขบัตร laser code และเบอร์โทร (ข้อมูลที่ QA อนุมัติ) ใน utils/loan/testData.ts และมีไฟล์รูปในโฟลเดอร์ utils/images ไม่เช่นนั้นเคสถูกข้าม',
+    steps: `สมัครสินเชื่อตามปกติ แล้วแนบรูปชุดทดสอบ: ${scenario.photoDescription} ${kase.guarantor ? '(ใบสมัครระบุผู้ค้ำด้วย)' : ''}`,
+    expected: `สมัครได้จนส่งใบสมัครสำเร็จ ${plainKycResult(scenario)}`,
+  });
   const notes = test.info().annotations;
   const source = hasSheetData ? kase.dataId : 'สุ่มเลขบัตรใหม่';
   notes.push({ type: 'กลุ่ม', description: currentLoanGroup });
@@ -132,7 +153,6 @@ function annotate(kase: KycCase): void {
     ? `บัตรสร้างจาก ${scenario.photos.idCard} พิมพ์เลขบัตร ชื่อ นามสกุล วันเกิดตามที่กรอก`
     : scenario.photos.idCard;
   notes.push({ type: 'รูปที่ใช้', description: `${scenario.photoDescription} (${card}, ${scenario.photos.selfie})` });
-  notes.push({ type: 'ผลที่คาดใน AMLO', description: expectedAmloText(scenario) });
 }
 
 /** Adds an uploaded photo to the HTML report. */
@@ -146,7 +166,7 @@ for (const group of kycProductGroups) {
   test.describe(`[${currentLoanGroup}] ${group.name}`, () => {
     for (const kase of group.cases) {
       const scenario = kycScenarios[kase.scenario];
-      test(`${kase.id} ${scenario.title} [${scenario.testType}]`, async ({ page, browser }) => {
+      test(`${kase.id} ${scenario.title} (${testTypeLabel(scenario.testType)})`, async ({ page, browser }) => {
         const missing = missingPhotos(scenario);
         test.skip(missing.length > 0, `ยังไม่มีรูปใน utils/images: ${missing.join(', ')}`);
         test.skip(!getLoanTestData(group.product), 'Set QA-approved personal info in utils/loan/testData.ts first.');
@@ -154,19 +174,16 @@ for (const group of kycProductGroups) {
 
         let photos: KycPhotos = scenario.photos;
         if (scenario.idCardFromApplicant) {
-          // Drawn in a separate context so the drawing page isn't recorded as a second video.
-          const drawContext = await browser.newContext();
           // OCR checks ID number, first name, surname and date of birth against the form, so
           // the card prints exactly what the form is filled with.
           const glare = idCardGlareCases.has(kase.id);
           if (glare) test.info().annotations.push({ type: 'รูปบัตร', description: 'มีแสงสะท้อนบนบัตร (ภาพชัด อ่านข้อมูลได้)' });
-          const card = await renderIdCardImage(
-            drawContext,
+          const card = await drawIdCard(
+            browser,
             dataFor(group.product, kase).personalInfo,
             test.info().outputPath(`idCard-${kase.applicant.idNumber}.jpeg`),
-            new Date(),
             { glare },
-          ).finally(() => drawContext.close());
+          );
           photos = { ...photos, idCard: card };
         }
         await attachPhoto('รูปบัตรที่แนบ', photos.idCard!);
@@ -181,10 +198,16 @@ for (const group of kycProductGroups) {
 test.describe(`[${currentLoanGroup}] เมนู ยืนยันการค้ำประกันสินเชื่อ`, () => {
   for (const kase of consentMenuCases) {
     const scenario = kycScenarios[kase.scenario];
-    test(`${kase.id} ${scenario.title} [${scenario.testType}]`, async ({ page, browser }) => {
+    test(`${kase.id} ผู้ค้ำยืนยันการค้ำประกัน: ${scenario.title} (${testTypeLabel(scenario.testType)})`, async ({ page, browser }) => {
       const missing = missingPhotos(scenario);
       test.skip(missing.length > 0, `ยังไม่มีรูปใน utils/images: ${missing.join(', ')}`);
       test.skip(!getLoanTestData(guaranteeLoanProduct), 'Set QA-approved personal info in utils/loan/testData.ts first.');
+      describeCase({
+        rule: KYC_RULE + ' ผู้ค้ำต้องถูกระบุในสัญญาที่สมัครไว้แล้วและรออยู่ สัญญายืนยันได้ครั้งเดียว จึงต้องสมัครสินเชื่อใหม่ก่อนทุกครั้ง',
+        prerequisite: 'ต้องใส่เลขบัตร laser code และเบอร์โทร (ข้อมูลที่ QA อนุมัติ) ใน utils/loan/testData.ts และมีไฟล์รูปในโฟลเดอร์ utils/images ไม่เช่นนั้นเคสถูกข้าม',
+        steps: `สมัคร${loanApplicantNames[guaranteeLoanProduct]}ที่ระบุผู้ค้ำก่อน → ผู้ค้ำกดแบนเนอร์ผู้ค้ำ ใส่เบอร์และเลขบัตร → OTP 123456 → กรอกข้อมูล → แนบรูปชุดทดสอบ: ${scenario.photoDescription} → ยืนยันค้ำประกัน`,
+        expected: `ขึ้นหน้า "บันทึกข้อมูลผู้ค้ำประกันสำเร็จ" ${plainKycResult(scenario)}`,
+      });
       const notes = test.info().annotations;
       notes.push({ type: 'กลุ่ม', description: currentLoanGroup });
       notes.push({
@@ -197,7 +220,6 @@ test.describe(`[${currentLoanGroup}] เมนู ยืนยันการค
         ? `บัตรสร้างจาก ${scenario.photos.idCard} พิมพ์เลขบัตร ชื่อ นามสกุล วันเกิดของผู้ค้ำตามที่ฟอร์มแสดง`
         : scenario.photos.idCard;
       notes.push({ type: 'รูปที่ใช้ (ผู้ค้ำ)', description: `${scenario.photoDescription} (${card}, ${scenario.photos.selfie})` });
-      notes.push({ type: 'ผลที่คาดใน AMLO', description: expectedAmloText(scenario) });
 
       // 1) The loan that needs this guarantor. The applicant's own photos aren't under test here,
       //    so they're the usual pass set (a card printed with the applicant's details + face.png).
@@ -209,12 +231,11 @@ test.describe(`[${currentLoanGroup}] เมนู ยืนยันการค
       };
       const loan = { ...base, personalInfo: { ...base.personalInfo, guarantor } };
       await test.step(`สมัครสินเชื่อ ${loanApplicantNames[guaranteeLoanProduct]} (มีผู้ค้ำ)`, async () => {
-        const drawContext = await browser.newContext();
-        const applicantCard = await renderIdCardImage(
-          drawContext,
+        const applicantCard = await drawIdCard(
+          browser,
           loan.personalInfo,
           test.info().outputPath(`idCard-applicant-${loan.personalInfo.idNumber}.jpeg`),
-        ).finally(() => drawContext.close());
+        );
         // Same settings as the แฮปปี้ทวีคูณ runner, with the guarantor's name changed above.
         await applyForLoan(page, {
           menuSlug: 'sukjai',
@@ -237,12 +258,7 @@ test.describe(`[${currentLoanGroup}] เมนู ยืนยันการค
         photosFor: async (holder) => {
           let photos: KycPhotos = scenario.photos;
           if (scenario.idCardFromApplicant) {
-            const drawContext = await browser.newContext();
-            const idCard = await renderIdCardImage(
-              drawContext,
-              holder,
-              test.info().outputPath(`idCard-${holder.idNumber}.jpeg`),
-            ).finally(() => drawContext.close());
+            const idCard = await drawIdCard(browser, holder, test.info().outputPath(`idCard-${holder.idNumber}.jpeg`));
             photos = { ...photos, idCard };
           }
           await attachPhoto('รูปบัตรที่แนบ', photos.idCard!);
@@ -258,7 +274,12 @@ test.describe(`[${currentLoanGroup}] สมัครสินเชื่อเ�
   // TC_033: applying for the cash loan, the selfie slot gets the very same file as the ID card
   // (same file name). Expected: a warning popup, and the photo isn't accepted in that slot. The
   // application stops there (nothing is submitted), so it doesn't use up a contract.
-  test('TC_033 ใส่รูปเหมือนกัน [Negative]', async ({ page, browser }) => {
+  test('TC_033 แนบรูปเดียวกันทั้งช่องบัตรประชาชนและช่องถ่ายรูปตนเอง ระบบต้องเตือนและไม่รับรูปในช่องถ่ายรูปตนเอง', async ({ page, browser }) => {
+    describeCase({
+      rule: 'ห้ามใช้รูปไฟล์เดียวกันทั้งช่องรูปบัตรประชาชนและช่องรูปถ่ายตนเอง ระบบต้องขึ้นข้อความเตือนและไม่รับรูปในช่องถ่ายรูปตนเอง',
+      steps: 'สมัครสินเชื่อเงินสดสุขใจจนถึงหน้าแนบเอกสาร → แนบรูปบัตรในช่องบัตรประชาชน → แนบรูปไฟล์เดียวกันในช่องถ่ายรูปตนเอง',
+      expected: 'ช่องบัตรรับรูป ช่องถ่ายรูปตนเองมี popup เตือนและไม่รับรูป การสมัครหยุดที่หน้านี้ ไม่ส่งใบสมัคร จึงไม่ใช้สัญญา',
+    });
     const kase: KycCase = {
       id: 'TC_033',
       dataId: 'สุ่ม',
@@ -275,12 +296,7 @@ test.describe(`[${currentLoanGroup}] สมัครสินเชื่อเ�
     });
     notes.push({ type: 'ผลที่คาด', description: 'มี popup แจ้งเตือน และแนบรูปซ้ำในช่อง "ถ่ายรูปตนเอง" ไม่ได้' });
 
-    const drawContext = await browser.newContext();
-    const card = await renderIdCardImage(
-      drawContext,
-      loan.personalInfo,
-      test.info().outputPath(`idCard-${kase.applicant.idNumber}.jpeg`),
-    ).finally(() => drawContext.close());
+    const card = await drawIdCard(browser, loan.personalInfo, test.info().outputPath(`idCard-${kase.applicant.idNumber}.jpeg`));
     notes.push({ type: 'รูปที่ใช้', description: `${path.basename(card)} ทั้งช่องบัตรประชาชนและช่องถ่ายรูปตนเอง` });
     await attachPhoto('รูปบัตรที่แนบ (ใช้ซ้ำในช่องรูปตนเอง)', card);
 
