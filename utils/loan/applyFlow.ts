@@ -11,6 +11,8 @@ import { OtpPage } from '../../pages/otpPage';
 import { ContractPage } from '../../pages/contractPage';
 import { ApplicationResultPage } from '../../pages/applicationResultPage';
 import { LoanApplicationData } from './types';
+import { saveLastGuarantor } from './lastGuarantor';
+import { currentLoanGroup } from './testData';
 
 const IMAGES_DIR = path.join(__dirname, '..', 'images');
 
@@ -30,6 +32,11 @@ export interface ApplyFlowOptions {
    */
   hasInsurance: boolean;
   data: LoanApplicationData;
+  /**
+   * Remember the application's guarantor (utils/loan/lastGuarantor.ts) once it succeeds, so the
+   * guarantor-consent test can confirm it. Default true; off for tests that confirm it themselves.
+   */
+  recordGuarantor?: boolean;
   /** ID-card / selfie photos to upload; defaults to idCard2.jpeg + face.png. */
   kycPhotos?: KycPhotos;
   /**
@@ -124,6 +131,18 @@ export async function applyForLoan(page: Page, options: ApplyFlowOptions): Promi
   await new ContractPage(page).continue();
 
   expect(await new ApplicationResultPage(page).isSuccess()).toBeTruthy();
+
+  const guarantor = data.personalInfo.guarantor;
+  if (guarantor && personalInfoPage.guarantorFilled && options.recordGuarantor !== false) {
+    saveLastGuarantor({
+      group: currentLoanGroup,
+      menuSlug,
+      appliedAt: new Date().toISOString(),
+      applicantIdNumber: data.personalInfo.idNumber,
+      guarantor,
+    });
+    test.info().annotations.push({ type: 'ผู้ค้ำที่บันทึกไว้ยืนยันต่อ', description: `${guarantor.idNumber} / ${guarantor.primaryPhone}` });
+  }
 }
 
 /** Records in the HTML report whether this run went through the insurance step. */

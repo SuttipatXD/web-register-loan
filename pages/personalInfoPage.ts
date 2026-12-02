@@ -41,6 +41,8 @@ const MONTH_FULL_TH = [
  * contains "คำนำหน้าชื่อ" as a substring and collides with the title select's label.
  */
 export class PersonalInfoPage extends BasePage {
+  /** True once `fill` found and filled the form's guarantor section (groups differ in having one). */
+  guarantorFilled = false;
   readonly creditAmountSelect: Locator;
   readonly idNumberInput: Locator;
   readonly guarantorIdNumberInput: Locator;
@@ -166,7 +168,7 @@ export class PersonalInfoPage extends BasePage {
       await this.secondaryPhoneInput.pressSequentially(info.secondaryPhone);
     }
     await this.monthlyIncomeInput.pressSequentially(info.monthlyIncome);
-    await this.fillGuarantorIfPresent(info.guarantor);
+    this.guarantorFilled = await this.fillGuarantorIfPresent(info.guarantor);
   }
 
   /**
@@ -174,9 +176,9 @@ export class PersonalInfoPage extends BasePage {
    * the section when it is on the page. Its labels repeat the applicant's, so the guarantor's
    * fields are the last match for each label.
    */
-  async fillGuarantorIfPresent(guarantor?: GuarantorInfo): Promise<void> {
+  async fillGuarantorIfPresent(guarantor?: GuarantorInfo): Promise<boolean> {
     if (!guarantor || !(await this.page.getByRole('heading', { name: 'ข้อมูลผู้ค้ำ' }).count())) {
-      return;
+      return false;
     }
     const { page } = this;
     await this.guarantorIdNumberInput.pressSequentially(guarantor.idNumber);
@@ -195,6 +197,7 @@ export class PersonalInfoPage extends BasePage {
     }
     await page.getByRole('combobox', { name: /^ปีที่แต่งตั้ง/ }).selectOption({ index: 1 });
     await page.getByRole('combobox', { name: /^เดือนที่แต่งตั้ง/ }).selectOption({ index: 1 });
+    return true;
   }
 
   /**

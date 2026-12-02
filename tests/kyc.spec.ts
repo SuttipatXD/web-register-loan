@@ -241,6 +241,7 @@ test.describe(`[${currentLoanGroup}] เมนู ยืนยันการค
           menuSlug: 'sukjai',
           hasInsurance: true,
           data: loan,
+          recordGuarantor: false, // confirmed right below, nothing left waiting
           kycPhotos: { idCard: applicantCard, selfie: 'face.png' },
         });
       });
