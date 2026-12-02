@@ -6,7 +6,10 @@ import { DataConsentPage } from '../../pages/dataConsentPage';
 import { ApplicationDetailsPage, ApplicationDetails } from '../../pages/applicationDetailsPage';
 import { DocumentUploadPage, KycPhotos } from '../../pages/documentUploadPage';
 import { ContractPage } from '../../pages/contractPage';
-import { IdCardHolder } from './idCardImage';
+import { IdCardHolder, drawIdCard } from './idCardImage';
+import { GuarantorInfo } from './types';
+import { applicationDetails } from './testData';
+import { guaranteeDefaults, kycScenarios } from './kycTestData';
 
 const IMAGES_DIR = path.join(__dirname, '..', 'images');
 
@@ -182,4 +185,29 @@ async function enterOtp(page: Page, code: string, screenText: string, buttonName
   const confirm = page.getByRole('button', { name: buttonName, exact: true });
   await expect(confirm).toBeEnabled({ timeout: 10000 });
   await confirm.click();
+}
+
+/**
+ * `confirmGuarantee` for a guarantor named in a loan application, with the KYC photos that pass
+ * everything (scenario A: the ID card is drawn from the details the guarantee form shows). Used
+ * right after the application (applyForLoan's `confirmGuarantor`) and by the standalone consent test.
+ */
+export async function confirmGuarantorOf(page: Page, guarantor: GuarantorInfo): Promise<void> {
+  const browser = page.context().browser();
+  if (!browser) throw new Error('confirmGuarantorOf needs a browser to draw the ID card in');
+  const scenario = kycScenarios.A;
+  await confirmGuarantee(page, {
+    guarantor: {
+      ...guaranteeDefaults,
+      idNumber: guarantor.idNumber,
+      phone: guarantor.primaryPhone,
+      titlePrefix: guarantor.titlePrefix,
+      dateOfBirth: guarantor.dateOfBirth,
+    },
+    applicationDetails,
+    photosFor: async (holder) => {
+      const idCard = await drawIdCard(browser, holder, test.info().outputPath(`idCard-${holder.idNumber}.jpeg`));
+      return { ...scenario.photos, idCard };
+    },
+  });
 }

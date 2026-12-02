@@ -12,6 +12,7 @@ import { ContractPage } from '../../pages/contractPage';
 import { ApplicationResultPage } from '../../pages/applicationResultPage';
 import { LoanApplicationData } from './types';
 import { saveLastGuarantor } from './lastGuarantor';
+import { confirmGuarantorOf } from './guaranteeFlow';
 import { currentLoanGroup } from './testData';
 
 const IMAGES_DIR = path.join(__dirname, '..', 'images');
@@ -37,6 +38,12 @@ export interface ApplyFlowOptions {
    * guarantor-consent test can confirm it. Default true; off for tests that confirm it themselves.
    */
   recordGuarantor?: boolean;
+  /**
+   * Right after the application succeeds, the guarantor named in it confirms the guarantee (the
+   * "ยืนยันการค้ำประกันสินเชื่อ" flow) in the same test. Skipped, with a note, when the group's
+   * form has no guarantor section. Default false.
+   */
+  confirmGuarantor?: boolean;
   /** ID-card / selfie photos to upload; defaults to idCard2.jpeg + face.png. */
   kycPhotos?: KycPhotos;
   /**
@@ -133,7 +140,8 @@ export async function applyForLoan(page: Page, options: ApplyFlowOptions): Promi
   expect(await new ApplicationResultPage(page).isSuccess()).toBeTruthy();
 
   const guarantor = data.personalInfo.guarantor;
-  if (guarantor && personalInfoPage.guarantorFilled && options.recordGuarantor !== false) {
+  const guarantorInForm = !!guarantor && personalInfoPage.guarantorFilled;
+  if (guarantor && guarantorInForm && options.recordGuarantor !== false) {
     saveLastGuarantor({
       group: currentLoanGroup,
       menuSlug,
@@ -142,6 +150,14 @@ export async function applyForLoan(page: Page, options: ApplyFlowOptions): Promi
       guarantor,
     });
     test.info().annotations.push({ type: 'ผู้ค้ำที่บันทึกไว้ยืนยันต่อ', description: `${guarantor.idNumber} / ${guarantor.primaryPhone}` });
+  }
+
+  if (options.confirmGuarantor) {
+    if (guarantor && guarantorInForm) {
+      await test.step('ผู้ค้ำยืนยันการค้ำประกัน (ต่อจากการสมัคร)', () => confirmGuarantorOf(page, guarantor));
+    } else {
+      test.info().annotations.push({ type: 'ผู้ค้ำ', description: 'ไม่ยืนยันผู้ค้ำ — ฟอร์มสมัครของกลุ่มนี้ไม่มีส่วนผู้ค้ำ' });
+    }
   }
 }
 

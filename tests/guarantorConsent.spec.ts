@@ -1,10 +1,8 @@
 import { test } from '@playwright/test';
-import { drawIdCard } from '../utils/loan/idCardImage';
-import { KycPhotos } from '../pages/documentUploadPage';
-import { confirmGuarantee } from '../utils/loan/guaranteeFlow';
-import { applicationDetails, currentLoanGroup, personalInfo } from '../utils/loan/testData';
+import { confirmGuarantorOf } from '../utils/loan/guaranteeFlow';
+import { currentLoanGroup, personalInfo } from '../utils/loan/testData';
 import { loadLastGuarantor } from '../utils/loan/lastGuarantor';
-import { guaranteeDefaults, kycScenarios, missingPhotos } from '../utils/loan/kycTestData';
+import { kycScenarios, missingPhotos } from '../utils/loan/kycTestData';
 
 /**
  * ยินยอมผู้ค้ำ (ยืนยันการค้ำประกันสินเชื่อ) — ทำเฉพาะขั้นยินยอม ไม่สมัครสินเชื่อให้ และไม่สุ่มเลขบัตร.
@@ -45,19 +43,11 @@ test(`[${currentLoanGroup}] ผู้ค้ำยืนยันการค้�
     },
   );
 
-  await confirmGuarantee(page, {
-    guarantor: {
-      ...guaranteeDefaults,
-      idNumber: guarantor!.idNumber,
-      phone: guarantor!.primaryPhone,
-      titlePrefix: guarantor!.titlePrefix || personalInfo.titlePrefix,
-      dateOfBirth: guarantor!.dateOfBirth || personalInfo.dateOfBirth,
-    },
-    applicationDetails,
-    photosFor: async (holder) => {
-      const idCard = await drawIdCard(browser, holder, test.info().outputPath(`idCard-${holder.idNumber}.jpeg`));
-      const photos: KycPhotos = { ...scenario.photos, idCard };
-      return photos;
-    },
+  await confirmGuarantorOf(page, {
+    titlePrefix: personalInfo.titlePrefix,
+    dateOfBirth: personalInfo.dateOfBirth,
+    firstname: '',
+    surname: '',
+    ...guarantor!,
   });
 });
