@@ -46,6 +46,8 @@ export interface ApplyFlowOptions {
   confirmGuarantor?: boolean;
   /** ID-card / selfie photos to upload; defaults to idCard2.jpeg + face.png. */
   kycPhotos?: KycPhotos;
+  /** Documents (by part of their name) to leave empty, e.g. PASSBOOK_DOCUMENT. */
+  skipDocuments?: string[];
   /**
    * Replaces the documents step and ends the flow there (no submit, OTP or contract): for tests
    * of the upload itself, e.g. TC_033 (the same photo in two slots). Called once the checklist is up.
@@ -105,7 +107,11 @@ export async function applyForLoan(page: Page, options: ApplyFlowOptions): Promi
     await options.atDocuments(documentUploadPage);
     return;
   }
-  const attachedCount = await documentUploadPage.attachPhotosUntilQuotaReached(IMAGES_DIR, options.kycPhotos);
+  const attachedCount = await documentUploadPage.attachPhotosUntilQuotaReached(
+    IMAGES_DIR,
+    options.kycPhotos,
+    options.skipDocuments
+  );
   expect(attachedCount).toBeGreaterThan(0);
   await documentUploadPage.submit();
   await documentUploadPage.attachAdditionalDocumentsIfAsked(IMAGES_DIR);

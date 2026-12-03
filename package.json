@@ -38,6 +38,13 @@
     "test:kyc:rpho": "LOAN_GROUP=rpho playwright test tests/kyc.spec.ts",
     "test:kyc:rpho_other": "LOAN_GROUP=rpho_other playwright test tests/kyc.spec.ts",
     "test:kyc:fda": "LOAN_GROUP=fda playwright test tests/kyc.spec.ts",
+    "test:no-passbook:moih": "LOAN_GROUP=moih playwright test tests/noPassbook.spec.ts",
+    "test:no-passbook:ddpm": "LOAN_GROUP=ddpm playwright test tests/noPassbook.spec.ts",
+    "test:no-passbook:subdistrict": "LOAN_GROUP=subdistrict playwright test tests/noPassbook.spec.ts",
+    "test:no-passbook:rpho": "LOAN_GROUP=rpho playwright test tests/noPassbook.spec.ts",
+    "test:no-passbook:rpho_other": "LOAN_GROUP=rpho_other playwright test tests/noPassbook.spec.ts",
+    "test:no-passbook:fda": "LOAN_GROUP=fda playwright test tests/noPassbook.spec.ts",
+    "test:no-passbook:osm": "LOAN_GROUP=osm playwright test tests/noPassbook.spec.ts",
     "test:headed": "playwright test --headed",
     "codegen:register": "playwright codegen https://app-sit.boontermeasycash.com:8443/register/moih",
     "report": "playwright show-report"

@@ -19,6 +19,9 @@ export interface KycPhotos {
   selfie?: string;
 }
 
+/** Part of the passbook slot's document name; its file_id differs between loan groups. */
+export const PASSBOOK_DOCUMENT = 'หน้าสมุดบัญชี';
+
 export class DocumentUploadPage extends BasePage {
   readonly openCameraButton: Locator;
   readonly cameraErrorOkButton: Locator;
@@ -36,6 +39,9 @@ export class DocumentUploadPage extends BasePage {
   // search overreached past a row's own boundary into a sibling's.
   private readonly requiredFileIds = new Set<string>();
 
+  /** file_id → document name, from the same documents response. */
+  private readonly documentNames = new Map<string, string>();
+
   constructor(page: Page) {
     super(page);
     // Exact match: a broad substring match here can accidentally hit a checklist row's
@@ -52,6 +58,7 @@ export class DocumentUploadPage extends BasePage {
       }
       const json = await res.json().catch(() => null);
       for (const doc of json?.documents ?? []) {
+        this.documentNames.set(String(doc.file_id), String(doc.file_name));
         if (doc?.required) {
           this.requiredFileIds.add(String(doc.file_id));
         }
@@ -155,7 +162,8 @@ export class DocumentUploadPage extends BasePage {
    */
   async attachPhotosUntilQuotaReached(
     imagesDir: string,
-    photos: KycPhotos = {}
+    photos: KycPhotos = {},
+    skipDocuments: string[] = []
   ): Promise<number> {
     // The app validates the first slot client-side ("กรุณาเลือกภาพบัตรประชาชน...") so each slot
     // needs the right kind of photo: slot 1 = ID card, slot 2 = selfie with ID, rest = other docs.
@@ -185,8 +193,21 @@ export class DocumentUploadPage extends BasePage {
       inputs.map((el) => (el as HTMLInputElement).id)
     );
 
-    const filled = await this.attachToAllSlots(inputIds.length, (i) =>
-      i === 0 ? idCard : i === 1 ? face : other
+    // A name that matches no slot would silently skip nothing.
+    const skipIds = new Set<string>();
+    for (const name of skipDocuments) {
+      const ids = inputIds.filter((id) => this.documentNames.get(id)?.includes(name));
+      if (!ids.length) {
+        throw new Error(`No "${name}" slot to skip; checklist: ${[...this.documentNames.values()].join(' | ')}`);
+      }
+      ids.forEach((id) => skipIds.add(id));
+    }
+
+    const filled = await this.attachToAllSlots(
+      inputIds.length,
+      (i) => (i === 0 ? idCard : i === 1 ? face : other),
+      3,
+      (i) => skipIds.has(inputIds[i])
     );
     await this.waitUntilReadyToSubmit();
     return filled;
@@ -226,10 +247,12 @@ export class DocumentUploadPage extends BasePage {
   private async attachToAllSlots(
     slotCount: number,
     fileFor: (index: number) => string,
-    maxAttempts = 3
+    maxAttempts = 3,
+    skip: (index: number) => boolean = () => false
   ): Promise<number> {
     let filled = 0;
     for (let i = 0; i < slotCount; i++) {
+      if (skip(i)) continue;
       const file = fileFor(i);
       for (let attempt = 0; attempt < maxAttempts; attempt++) {
         const before = await this.previewButtons.count();
