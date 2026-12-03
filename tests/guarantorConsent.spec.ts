@@ -1,5 +1,5 @@
 import { test } from '@playwright/test';
-import { confirmGuarantorOf } from '../utils/loan/guaranteeFlow';
+import { confirmGuarantorOf, GuaranteeNotFoundError } from '../utils/loan/guaranteeFlow';
 import { currentLoanGroup, personalInfo } from '../utils/loan/testData';
 import { loadLastGuarantor } from '../utils/loan/lastGuarantor';
 import { kycScenarios, missingPhotos } from '../utils/loan/kycTestData';
@@ -10,7 +10,7 @@ import { kycScenarios, missingPhotos } from '../utils/loan/kycTestData';
  *   1) `personalInfo.guarantor` ใน utils/loan/testData.ts ถ้ากรอกไว้ (ต้องมี idNumber และ primaryPhone)
  *   2) ผู้ค้ำจากการสมัครสินเชื่อที่สำเร็จล่าสุดของกลุ่มนี้ (applyForLoan บันทึกไว้ใน .last-guarantor.json)
  * ไม่มีทั้งสองอย่าง = ข้ามเคส. ผู้ค้ำต้องอยู่ในสัญญาที่รอยืนยัน และสัญญาหนึ่งยืนยันได้ครั้งเดียว
- * ถ้ารันซ้ำต้องสมัครสินเชื่อใหม่ก่อน. รันเคสนี้แยก: npm run test:guarantor:rpho
+ * ถ้ารันซ้ำต้องสมัครสินเชื่อใหม่ก่อน (SIT ตอบ "ไม่พบข้อมูล" = ข้ามเคส). รันเคสนี้แยก: npm run test:guarantor:rpho
  * The guarantor works for every product (sukjai, kasetsukjai, …) — the flow starts from the
  * guarantor banner and the contract waiting for this ID, not from the loan product.
  */
@@ -43,11 +43,16 @@ test(`[${currentLoanGroup}] ผู้ค้ำยืนยันการค้�
     },
   );
 
-  await confirmGuarantorOf(page, {
-    titlePrefix: personalInfo.titlePrefix,
-    dateOfBirth: personalInfo.dateOfBirth,
-    firstname: '',
-    surname: '',
-    ...guarantor!,
-  });
+  try {
+    await confirmGuarantorOf(page, {
+      titlePrefix: personalInfo.titlePrefix,
+      dateOfBirth: personalInfo.dateOfBirth,
+      firstname: '',
+      surname: '',
+      ...guarantor!,
+    });
+  } catch (error) {
+    if (!(error instanceof GuaranteeNotFoundError)) throw error;
+    test.skip(true, `ไม่พบข้อมูล: ไม่มีสัญญารอยืนยันของผู้ค้ำ ${guarantor!.idNumber} / ${guarantor!.primaryPhone} ต้องสมัครสินเชื่อใหม่ก่อน`);
+  }
 });

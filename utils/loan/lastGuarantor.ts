@@ -3,7 +3,7 @@ import * as path from 'path';
 import { GuarantorInfo } from './types';
 
 /**
- * The guarantor named in the latest loan application that went through, kept on disk so the
+ * The guarantor named in each loan group's latest application that went through, kept on disk so the
  * guarantor-consent test (tests/guarantorConsent.spec.ts) can confirm that very contract.
  * Written by applyForLoan after a successful application; a guarantor filled in
  * `personalInfo.guarantor` (testData.ts) takes precedence over it.
@@ -20,16 +20,26 @@ export interface LastGuarantor {
   guarantor: GuarantorInfo;
 }
 
-export function saveLastGuarantor(record: LastGuarantor): void {
-  fs.writeFileSync(FILE, JSON.stringify(record, null, 2));
+/** The file's content: one record per loan group. */
+type Records = Record<string, LastGuarantor>;
+
+/** All saved records; {} if there is no readable file. Also reads the old single-record format. */
+function readAll(): Records {
+  try {
+    const content = JSON.parse(fs.readFileSync(FILE, 'utf8'));
+    return typeof content.group === 'string' ? { [content.group]: content } : content;
+  } catch {
+    return {};
+  }
 }
 
-/** The latest saved guarantor for `group`, or null if none (or it was saved for another group). */
+/** Saves `record` as its group's latest guarantor, keeping the other groups' records. */
+export function saveLastGuarantor(record: LastGuarantor): void {
+  fs.writeFileSync(FILE, JSON.stringify({ ...readAll(), [record.group]: record }, null, 2));
+}
+
+/** The latest saved guarantor for `group`, or null if none. */
 export function loadLastGuarantor(group: string): LastGuarantor | null {
-  try {
-    const record = JSON.parse(fs.readFileSync(FILE, 'utf8')) as LastGuarantor;
-    return record.group === group && record.guarantor?.idNumber ? record : null;
-  } catch {
-    return null;
-  }
+  const record = readAll()[group];
+  return record?.guarantor?.idNumber ? record : null;
 }

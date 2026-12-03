@@ -13,6 +13,9 @@ import { guaranteeDefaults, kycScenarios } from './kycTestData';
 
 const IMAGES_DIR = path.join(__dirname, '..', 'images');
 
+/** SIT answered "ไม่พบข้อมูล": no contract is waiting for this guarantor. */
+export class GuaranteeNotFoundError extends Error {}
+
 export interface GuaranteeConfirmer {
   idNumber: string;
   phone: string;
@@ -61,7 +64,9 @@ export async function confirmGuarantee(page: Page, options: GuaranteeFlowOptions
   // {"status":"000","message":"พบข้อมูล"} when a contract waits for this guarantor, else "001".
   const verify = await (await lookup).json().catch(() => null);
   if (verify?.status !== '000') {
-    throw new Error(
+    // "001" is the "not found" answer; any other reply (or none) stays a plain failure.
+    const ErrorType = verify?.status === '001' ? GuaranteeNotFoundError : Error;
+    throw new ErrorType(
       `SIT has no guarantee waiting for ${guarantor.idNumber} / ${guarantor.phone} ` +
         `("${verify?.message ?? 'no reply'}") — the loan applied for before didn't name this guarantor, ` +
         'or its guarantee was already confirmed.',
@@ -107,6 +112,11 @@ export async function confirmGuarantee(page: Page, options: GuaranteeFlowOptions
     description: `${holder.titlePrefix} ${holder.firstname} ${holder.surname}, ${holder.idNumber}, เกิด ${holder.dateOfBirth}`,
   });
   await page.getByRole('button', { name: 'ถัดไป' }).first().click();
+  // An extra OTP screen (/guarantee/otp/pre-register) can come before the consent page (seen on ddpm).
+  await page.waitForURL(/\/guarantee\/(consent|otp\/pre-register)$/);
+  if (/\/otp\/pre-register$/.test(page.url())) {
+    await enterOtp(page, guarantor.otp, 'กรุณากรอกหมายเลข OTP', 'ยืนยัน OTP');
+  }
   await page.waitForURL('**/guarantee/consent');
 
   await new DataConsentPage(page).acceptAllAndContinue();
