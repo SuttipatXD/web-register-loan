@@ -1,0 +1,30 @@
+{
+  "rpho": {
+    "group": "rpho",
+    "menuSlug": "sukjai",
+    "appliedAt": "2026-12-03T04:31:35.758Z",
+    "applicantIdNumber": "3090413436670",
+    "guarantor": {
+      "titlePrefix": "นาย",
+      "firstname": "ผู้ค้ำ",
+      "surname": "ทดสอบ",
+      "dateOfBirth": "01/01/2530",
+      "primaryPhone": "0993928695",
+      "idNumber": "1826479963157"
+    }
+  },
+  "ddpm": {
+    "group": "ddpm",
+    "menuSlug": "sukjai",
+    "appliedAt": "2026-12-03T04:41:27.922Z",
+    "applicantIdNumber": "1648754077021",
+    "guarantor": {
+      "titlePrefix": "นาย",
+      "firstname": "ผู้ค้ำ",
+      "surname": "ทดสอบ",
+      "dateOfBirth": "01/01/2530",
+      "primaryPhone": "0993928695",
+      "idNumber": "6900004848994"
+    }
+  }
+}
