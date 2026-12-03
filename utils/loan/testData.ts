@@ -1,4 +1,5 @@
 import { PersonalInfo, ApplicationDetails, LoanApplicationData } from "./types";
+import type { AccidentInsuranceApplicant } from "../../pages/accidentInsurancePage";
 import { sharedInsuranceInfo } from "./insurance";
 import { generateThaiIdNumber } from "./generateThaiId";
 
@@ -56,9 +57,8 @@ const applicantOverrides: Partial<Record<LoanProduct, Partial<PersonalInfo>>> =
       surname: "อาศิระกุล",
       idNumber: generateThaiIdNumber(),
       idLaserCode: "JC4187585306",
-      // Born 1990-04-01 (พ.ศ. 2533); the day is entered as unknown, month and year are picked.
+      // Born 1990-04-01 (พ.ศ. 2533); the full date is picked — no "ไม่ทราบวันที่เกิด" checkbox.
       dateOfBirth: "01/04/2533",
-      birthDayUnknown: true,
       monthlyIncome: "50000",
     },
   };
@@ -143,13 +143,16 @@ export function getPersonalInfo(product: LoanProduct): PersonalInfo | null {
     idNumber: generateThaiIdNumber(),
     firstname: loanApplicantNames[product],
     surname: "ทดสอบ",
+    // The guarantor filled in `personalInfo.guarantor` (also used by tests/guarantorConsent.spec.ts)
+    // wins; fields left out, and the whole guarantor when none is filled, fall back to generated ones.
     guarantor: {
-      idNumber: generateThaiIdNumber(),
       titlePrefix: "นาย",
       firstname: "ผู้ค้ำ",
       surname: "ทดสอบ",
       dateOfBirth: "01/01/2530",
       primaryPhone: personalInfo.primaryPhone,
+      ...personalInfo.guarantor,
+      idNumber: personalInfo.guarantor?.idNumber || generateThaiIdNumber(),
     },
     ...applicantOverrides[product],
   };
@@ -183,5 +186,24 @@ export function getLoanTestData(
     personalInfo: info,
     insurance: sharedInsuranceInfo,
     applicationDetails,
+  };
+}
+
+/**
+ * Applicant for the free accident insurance (CR IT-SV-20260925-03). A fresh ID each call, so
+ * every run is a first-time registration; the phone receives the real OTP SMS. Born 2540, so
+ * within the insurance's 18–60 age condition.
+ */
+export function getAccidentInsuranceApplicant(
+  overrides: Partial<AccidentInsuranceApplicant> = {},
+): AccidentInsuranceApplicant {
+  return {
+    idNumber: generateThaiIdNumber(),
+    firstname: "ประกันอุบัติเหตุ",
+    surname: "ทดสอบ",
+    dateOfBirth: "01/01/2540",
+    primaryPhone: personalInfo.primaryPhone,
+    affiliation: "ศูนย์ อปพร. ทดสอบ",
+    ...overrides,
   };
 }

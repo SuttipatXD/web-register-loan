@@ -2,6 +2,7 @@
 # Playwright
 node_modules/
 /test-results/
+/.last-guarantor.json
 /playwright-report/
 /blob-report/
 /playwright/.cache/

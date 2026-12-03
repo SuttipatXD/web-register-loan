@@ -5,12 +5,15 @@ import { EligibilityPage } from '../../pages/eligibilityPage';
 import { PersonalInfoPage } from '../../pages/personalInfoPage';
 import { DataConsentPage } from '../../pages/dataConsentPage';
 import { ApplicationDetailsPage } from '../../pages/applicationDetailsPage';
-import { DocumentUploadPage } from '../../pages/documentUploadPage';
+import { DocumentUploadPage, KycPhotos } from '../../pages/documentUploadPage';
 import { InsurancePage } from '../../pages/insurancePage';
 import { OtpPage } from '../../pages/otpPage';
 import { ContractPage } from '../../pages/contractPage';
 import { ApplicationResultPage } from '../../pages/applicationResultPage';
 import { LoanApplicationData } from './types';
+import { saveLastGuarantor } from './lastGuarantor';
+import { confirmGuarantorOf } from './guaranteeFlow';
+import { currentLoanGroup } from './testData';
 
 const IMAGES_DIR = path.join(__dirname, '..', 'images');
 
@@ -30,6 +33,26 @@ export interface ApplyFlowOptions {
    */
   hasInsurance: boolean;
   data: LoanApplicationData;
+  /**
+   * Remember the application's guarantor (utils/loan/lastGuarantor.ts) once it succeeds, so the
+   * guarantor-consent test can confirm it. Default true; off for tests that confirm it themselves.
+   */
+  recordGuarantor?: boolean;
+  /**
+   * Right after the application succeeds, the guarantor named in it confirms the guarantee (the
+   * "ยืนยันการค้ำประกันสินเชื่อ" flow) in the same test. Skipped, with a note, when the group's
+   * form has no guarantor section. Default false.
+   */
+  confirmGuarantor?: boolean;
+  /** ID-card / selfie photos to upload; defaults to idCard2.jpeg + face.png. */
+  kycPhotos?: KycPhotos;
+  /** Documents (by part of their name) to leave empty, e.g. PASSBOOK_DOCUMENT. */
+  skipDocuments?: string[];
+  /**
+   * Replaces the documents step and ends the flow there (no submit, OTP or contract): for tests
+   * of the upload itself, e.g. TC_033 (the same photo in two slots). Called once the checklist is up.
+   */
+  atDocuments?: (documents: DocumentUploadPage) => Promise<void>;
 }
 
 /**
@@ -80,7 +103,15 @@ export async function applyForLoan(page: Page, options: ApplyFlowOptions): Promi
 
   const documentUploadPage = new DocumentUploadPage(page);
   await documentUploadPage.triggerCameraAndExpectDenied();
-  const attachedCount = await documentUploadPage.attachPhotosUntilQuotaReached(IMAGES_DIR);
+  if (options.atDocuments) {
+    await options.atDocuments(documentUploadPage);
+    return;
+  }
+  const attachedCount = await documentUploadPage.attachPhotosUntilQuotaReached(
+    IMAGES_DIR,
+    options.kycPhotos,
+    options.skipDocuments
+  );
   expect(attachedCount).toBeGreaterThan(0);
   await documentUploadPage.submit();
   await documentUploadPage.attachAdditionalDocumentsIfAsked(IMAGES_DIR);
@@ -113,6 +144,27 @@ export async function applyForLoan(page: Page, options: ApplyFlowOptions): Promi
   await new ContractPage(page).continue();
 
   expect(await new ApplicationResultPage(page).isSuccess()).toBeTruthy();
+
+  const guarantor = data.personalInfo.guarantor;
+  const guarantorInForm = !!guarantor && personalInfoPage.guarantorFilled;
+  if (guarantor && guarantorInForm && options.recordGuarantor !== false) {
+    saveLastGuarantor({
+      group: currentLoanGroup,
+      menuSlug,
+      appliedAt: new Date().toISOString(),
+      applicantIdNumber: data.personalInfo.idNumber,
+      guarantor,
+    });
+    test.info().annotations.push({ type: 'ผู้ค้ำที่บันทึกไว้ยืนยันต่อ', description: `${guarantor.idNumber} / ${guarantor.primaryPhone}` });
+  }
+
+  if (options.confirmGuarantor) {
+    if (guarantor && guarantorInForm) {
+      await test.step('ผู้ค้ำยืนยันการค้ำประกัน (ต่อจากการสมัคร)', () => confirmGuarantorOf(page, guarantor));
+    } else {
+      test.info().annotations.push({ type: 'ผู้ค้ำ', description: 'ไม่ยืนยันผู้ค้ำ — ฟอร์มสมัครของกลุ่มนี้ไม่มีส่วนผู้ค้ำ' });
+    }
+  }
 }
 
 /** Records in the HTML report whether this run went through the insurance step. */

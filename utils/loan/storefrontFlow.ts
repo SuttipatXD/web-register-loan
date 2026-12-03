@@ -5,7 +5,7 @@ import { LoanMenuPage } from "../../pages/loanMenuPage";
 import { MobileLoanCheckPage } from "../../pages/mobileLoanCheckPage";
 import { DataConsentPage } from "../../pages/dataConsentPage";
 import { ApplicationDetailsPage } from "../../pages/applicationDetailsPage";
-import { DocumentUploadPage } from "../../pages/documentUploadPage";
+import { DocumentUploadPage, KycPhotos } from "../../pages/documentUploadPage";
 import { OtpPage } from "../../pages/otpPage";
 import { ContractPage } from "../../pages/contractPage";
 import { ApplicationResultPage } from "../../pages/applicationResultPage";
@@ -24,6 +24,8 @@ export interface StorefrontFlowOptions {
   product?: StorefrontChoice;
   personalInfo: PersonalInfo;
   applicationDetails: ApplicationDetails;
+  /** ID-card / selfie photos to upload; defaults to idCard2.jpeg + face.png. */
+  kycPhotos?: KycPhotos;
 }
 
 /**
@@ -99,7 +101,7 @@ export async function applyForStorefrontLoan(
   const documentUploadPage = new DocumentUploadPage(page);
   await documentUploadPage.triggerCameraAndExpectDenied();
   const attachedCount =
-    await documentUploadPage.attachPhotosUntilQuotaReached(IMAGES_DIR);
+    await documentUploadPage.attachPhotosUntilQuotaReached(IMAGES_DIR, options.kycPhotos);
   expect(attachedCount).toBeGreaterThan(0);
   await documentUploadPage.submit();
 

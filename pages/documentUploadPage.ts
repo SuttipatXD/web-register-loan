@@ -13,6 +13,15 @@ import * as path from 'path';
  * 3. That checklist page's upload triggers are plain `<input type="file" accept="image/*">`
  *    elements (no `capture` attribute) — no camera involved, so they can be filled directly.
  */
+/** Photos for the ID-card and selfie slots; paths are relative to the images dir (or absolute). */
+export interface KycPhotos {
+  idCard?: string;
+  selfie?: string;
+}
+
+/** Part of the passbook slot's document name; its file_id differs between loan groups. */
+export const PASSBOOK_DOCUMENT = 'หน้าสมุดบัญชี';
+
 export class DocumentUploadPage extends BasePage {
   readonly openCameraButton: Locator;
   readonly cameraErrorOkButton: Locator;
@@ -30,6 +39,9 @@ export class DocumentUploadPage extends BasePage {
   // search overreached past a row's own boundary into a sibling's.
   private readonly requiredFileIds = new Set<string>();
 
+  /** file_id → document name, from the same documents response. */
+  private readonly documentNames = new Map<string, string>();
+
   constructor(page: Page) {
     super(page);
     // Exact match: a broad substring match here can accidentally hit a checklist row's
@@ -46,6 +58,7 @@ export class DocumentUploadPage extends BasePage {
       }
       const json = await res.json().catch(() => null);
       for (const doc of json?.documents ?? []) {
+        this.documentNames.set(String(doc.file_id), String(doc.file_name));
         if (doc?.required) {
           this.requiredFileIds.add(String(doc.file_id));
         }
@@ -141,23 +154,27 @@ export class DocumentUploadPage extends BasePage {
    * (a trivial ~2KB placeholder fails identically to a 1.4MB real photo); wrong multipart
    * shape (intercepted the app's own `fetch`/XHR calls and confirmed the FormData is exactly
    * `file_id=<slot id>` + `file=<valid image/png File>`, matching what a real browser upload
-   * would send); and semantic mismatch (the actual idCard.png sent to the ID-card slot still
+   * would send); and semantic mismatch (the actual ID card photo sent to the ID-card slot still
    * fails). Since a correctly-shaped request with a genuine ID card photo is rejected
    * identically to a 2KB placeholder, the fault is server-side in this SIT environment, not in
    * how this page constructs the upload. Left as best-effort per QA direction — this method
    * still attempts the uploads and will succeed automatically once the SIT backend is fixed.
    */
-  async attachPhotosUntilQuotaReached(imagesDir: string): Promise<number> {
+  async attachPhotosUntilQuotaReached(
+    imagesDir: string,
+    photos: KycPhotos = {},
+    skipDocuments: string[] = []
+  ): Promise<number> {
     // The app validates the first slot client-side ("กรุณาเลือกภาพบัตรประชาชน...") so each slot
     // needs the right kind of photo: slot 1 = ID card, slot 2 = selfie with ID, rest = other docs.
     this.imagesDir = imagesDir;
     const pick = (name: string): string => {
-      const file = path.join(imagesDir, name);
+      const file = path.resolve(imagesDir, name);
       if (!fs.existsSync(file)) throw new Error(`Missing test image ${file}`);
       return file;
     };
-    const idCard = pick('idCard.png');
-    const face = pick('face.png');
+    const idCard = pick(photos.idCard ?? 'idCard2.jpeg');
+    const face = pick(photos.selfie ?? 'face.png');
     const other = pick('other.png');
 
     await this.fileInputs.first().waitFor({ state: 'attached' });
@@ -176,29 +193,68 @@ export class DocumentUploadPage extends BasePage {
       inputs.map((el) => (el as HTMLInputElement).id)
     );
 
-    const filled = await this.attachToAllSlots(inputIds.length, (i) =>
-      i === 0 ? idCard : i === 1 ? face : other
+    // A name that matches no slot would silently skip nothing.
+    const skipIds = new Set<string>();
+    for (const name of skipDocuments) {
+      const ids = inputIds.filter((id) => this.documentNames.get(id)?.includes(name));
+      if (!ids.length) {
+        throw new Error(`No "${name}" slot to skip; checklist: ${[...this.documentNames.values()].join(' | ')}`);
+      }
+      ids.forEach((id) => skipIds.add(id));
+    }
+
+    const filled = await this.attachToAllSlots(
+      inputIds.length,
+      (i) => (i === 0 ? idCard : i === 1 ? face : other),
+      3,
+      (i) => skipIds.has(inputIds[i])
     );
     await this.waitUntilReadyToSubmit();
     return filled;
   }
 
   /**
+   * Attaches `file` to one checklist slot (0 = ID card, 1 = selfie) once and reports what the app
+   * did: whether it showed a preview (accepted) and the text of any popup, which is then closed.
+   */
+  async attachOnce(slot: number, file: string): Promise<{ previewed: boolean; popup?: string }> {
+    await this.fileInputs.first().waitFor({ state: 'attached' });
+    await this.page.waitForLoadState('networkidle');
+    const before = await this.previewButtons.count();
+    await this.fileInputs.nth(slot).setInputFiles(file);
+    const previewed = await this.waitForPreview(before);
+    await this.page.waitForTimeout(1500);
+    let popup: string | undefined;
+    if (await this.cameraErrorOkButton.isVisible()) {
+      popup = (await this.page.getByRole('dialog').last().innerText().catch(() => ''))
+        .replace(/\s+/g, ' ')
+        .trim();
+      if (!popup) {
+        popup = (await this.cameraErrorOkButton.locator('xpath=ancestor::div[2]').innerText()).replace(/\s+/g, ' ').trim();
+      }
+    }
+    await this.dismissErrorDialog();
+    return { previewed: previewed && (await this.previewButtons.count()) > before, popup };
+  }
+
+  /**
    * Attach every slot (required and optional). A slot counts as filled once the app shows a
-   * preview for it, i.e. one more "เปลี่ยนรูปภาพ" (change photo) button appears. If a photo is
-   * rejected (error dialog, no preview) dismiss the dialog and retry the slot with the other
-   * photos, preferred one first.
+   * preview for it, i.e. one more "เปลี่ยนรูปภาพ" (change photo) button appears. If the photo is
+   * rejected (error dialog, no preview) dismiss the dialog and attach the same photo again: the
+   * app rejects a slot's uploads until its quota of attempts is used up (3), so it's the attempt
+   * count that gets it accepted, not a different picture.
    */
   private async attachToAllSlots(
     slotCount: number,
-    preferredFor: (index: number) => string
+    fileFor: (index: number) => string,
+    maxAttempts = 3,
+    skip: (index: number) => boolean = () => false
   ): Promise<number> {
-    const all = ['idCard.png', 'face.png', 'other.png'].map((n) => this.imagePath(n));
     let filled = 0;
     for (let i = 0; i < slotCount; i++) {
-      const preferred = preferredFor(i);
-      const candidates = [preferred, ...all.filter((f) => f !== preferred)];
-      for (const file of candidates) {
+      if (skip(i)) continue;
+      const file = fileFor(i);
+      for (let attempt = 0; attempt < maxAttempts; attempt++) {
         const before = await this.previewButtons.count();
         // The app can redirect on mid-stage (e.g. to the insurance site) and drop the inputs.
         const attached = await this.fileInputs
