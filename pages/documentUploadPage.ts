@@ -1,5 +1,6 @@
 import { Page, Locator } from '@playwright/test';
 import { BasePage } from './basePage';
+import { pollUntil, succeeds } from '../utils/wait';
 import * as fs from 'fs';
 import * as path from 'path';
 
@@ -83,19 +84,12 @@ export class DocumentUploadPage extends BasePage {
       // can catch the button mid-transition (still rendering after the previous dismiss) and
       // read as false even though it appears a moment later. waitFor() here gives it a real
       // chance instead of bailing out of the whole retry loop on a one-off timing miss.
-      const cameraButtonAppeared = await this.openCameraButton
-        .waitFor({ state: 'visible', timeout: 5000 })
-        .then(() => true)
-        .catch(() => false);
+      const cameraButtonAppeared = await succeeds(this.openCameraButton.waitFor({ state: 'visible', timeout: 5000 }));
       if (!cameraButtonAppeared) {
         // Neither the camera button nor the checklist yet — the document list can still be
         // loading ("กำลังโหลดรายการเอกสาร...") under load. Give the checklist time to mount
         // before spending another attempt.
-        const checklist = await this.fileInputs
-          .first()
-          .waitFor({ state: 'attached', timeout: 15000 })
-          .then(() => true)
-          .catch(() => false);
+        const checklist = await succeeds(this.fileInputs.first().waitFor({ state: 'attached', timeout: 15000 }));
         if (checklist) return;
         continue;
       }
@@ -257,11 +251,7 @@ export class DocumentUploadPage extends BasePage {
       for (let attempt = 0; attempt < maxAttempts; attempt++) {
         const before = await this.previewButtons.count();
         // The app can redirect on mid-stage (e.g. to the insurance site) and drop the inputs.
-        const attached = await this.fileInputs
-          .nth(i)
-          .setInputFiles(file, { timeout: 10000 })
-          .then(() => true)
-          .catch(() => false);
+        const attached = await succeeds(this.fileInputs.nth(i).setInputFiles(file, { timeout: 10000 }));
         if (!attached) return filled;
         const previewed = await this.waitForPreview(before);
         await this.dismissErrorDialog();
@@ -287,20 +277,12 @@ export class DocumentUploadPage extends BasePage {
       await this.page.waitForTimeout(2500);
       // Past the document stages once the app moves on (e.g. to /insurance or OTP).
       if (!/\/documents/.test(this.page.url())) break;
-      const asked = await this.page
-        .getByText('กรุณาแนบเอกสารเพิ่มเติม')
-        .waitFor({ state: 'visible', timeout: stage === 0 ? 8000 : 4000 })
-        .then(() => true)
-        .catch(() => false);
+      const asked = await succeeds(this.page.getByText('กรุณาแนบเอกสารเพิ่มเติม').waitFor({ state: 'visible', timeout: stage === 0 ? 8000 : 4000 }));
       if (!asked || (await this.previewButtons.count()) > 0) break;
 
       // Stages swap the file inputs in place; wait for the new set to mount and settle.
       // No inputs means we're already being redirected on (e.g. to the insurance site).
-      const mounted = await this.fileInputs
-        .first()
-        .waitFor({ state: 'attached', timeout: 5000 })
-        .then(() => true)
-        .catch(() => false);
+      const mounted = await succeeds(this.fileInputs.first().waitFor({ state: 'attached', timeout: 5000 }));
       if (!mounted) break;
       await this.page.waitForLoadState('networkidle');
       await this.page.waitForTimeout(1000);
@@ -332,14 +314,17 @@ export class DocumentUploadPage extends BasePage {
 
   /** Waits for a new preview to appear (upload + server checks done); false if none shows up. */
   private async waitForPreview(countBefore: number, timeout = 15000): Promise<boolean> {
-    const deadline = Date.now() + timeout;
-    while (Date.now() < deadline) {
-      if ((await this.previewButtons.count()) > countBefore) return true;
-      // A rejection dialog means no preview is coming for this photo.
-      if (await this.cameraErrorOkButton.isVisible()) return false;
-      await this.page.waitForTimeout(300);
-    }
-    return false;
+    let previewed = false;
+    await pollUntil(
+      this.page,
+      async () => {
+        previewed = (await this.previewButtons.count()) > countBefore;
+        // A rejection dialog means no preview is coming for this photo.
+        return previewed || (await this.cameraErrorOkButton.isVisible());
+      },
+      timeout
+    );
+    return previewed;
   }
 
   private async dismissErrorDialog(): Promise<void> {
@@ -357,13 +342,7 @@ export class DocumentUploadPage extends BasePage {
    * upload state, so that's not a usable signal) take a variable amount of time to register.
    */
   private async waitUntilReadyToSubmit(timeout = 30000): Promise<void> {
-    const deadline = Date.now() + timeout;
-    while (Date.now() < deadline) {
-      if (await this.submitButton.isEnabled()) {
-        return;
-      }
-      await this.page.waitForTimeout(500);
-    }
+    if (await pollUntil(this.page, () => this.submitButton.isEnabled(), timeout, 500)) return;
     throw new Error(
       'Document checklist "ถัดไป" button never became enabled — a required upload likely failed to register.'
     );

@@ -2,8 +2,7 @@ import { Page, Locator, Request, Response } from '@playwright/test';
 import { BasePage } from './basePage';
 import { PersonalInfoPage } from './personalInfoPage';
 import { OtpPage } from './otpPage';
-
-const MONTH_ABBR_TH = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+import { pickBirthMonthYear, pickBirthYearOnly } from './birthdayPicker';
 
 /** Applicant for the free accident insurance (CR IT-SV-20260925-03, Flow ประกัน TQM). */
 export interface AccidentInsuranceApplicant {
@@ -75,6 +74,11 @@ export class AccidentInsurancePage extends BasePage {
     await this.page.goto(this.portalUrl(), { waitUntil: 'networkidle' });
   }
 
+  /** Opens the registration form directly, skipping the intro page. */
+  async gotoRegister(): Promise<void> {
+    await this.page.goto(this.portalUrl('/register'), { waitUntil: 'networkidle' });
+  }
+
   async startRegistration(): Promise<void> {
     await this.startButton.click();
     await this.page.waitForURL('**/accident-insurance/register');
@@ -96,39 +100,14 @@ export class AccidentInsurancePage extends BasePage {
     await this.chooseConsent(true);
   }
 
-  /**
-   * "ไม่ทราบวันที่ และ เดือนเกิด": tick it (by its label), then the calendar is a decade-paged year
-   * picker; the field then reads '--/--/<year>'.
-   */
+  /** Year only — see pickBirthYearOnly. */
   async fillBirthYearOnly(buddhistYear: number): Promise<void> {
-    await this.page.getByText('ไม่ทราบวันที่ และ เดือนเกิด').click();
-    await this.pickBirthYear(buddhistYear);
+    await pickBirthYearOnly(this.page, this.birthdayInput, buddhistYear);
   }
 
-  /**
-   * "ไม่ทราบวันที่เกิด อย่างเดียว": tick it, then the calendar opens on a month grid; its year
-   * header switches to the year picker, and picking a year returns to the months.
-   */
+  /** Month and year only — see pickBirthMonthYear. */
   async fillBirthMonthYear(month: number, buddhistYear: number): Promise<void> {
-    await this.page.getByText('ไม่ทราบวันที่เกิด อย่างเดียว').click();
-    const dialog = await this.pickBirthYear(buddhistYear, true);
-    await dialog.getByRole('button', { name: MONTH_ABBR_TH[month - 1], exact: true }).click();
-  }
-
-  private async pickBirthYear(buddhistYear: number, fromMonthView = false): Promise<Locator> {
-    await this.birthdayInput.click();
-    const dialog = this.page.getByRole('dialog', { name: 'เลือกวันเกิด' });
-    await dialog.waitFor({ state: 'visible' });
-    if (fromMonthView) {
-      await dialog.getByRole('button', { name: /^\d{4}$/ }).click();
-    }
-    const yearButton = dialog.getByRole('button', { name: String(buddhistYear), exact: true });
-    for (let i = 0; i < 20 && !(await yearButton.isVisible()); i++) {
-      const [from] = (await dialog.getByRole('button', { name: /^\d{4}-\d{4}$/ }).innerText()).split('-');
-      await dialog.getByRole('button', { name: buddhistYear < parseInt(from, 10) ? 'ก่อนหน้า' : 'ถัดไป' }).click();
-    }
-    await yearButton.click();
-    return dialog;
+    await pickBirthMonthYear(this.page, this.birthdayInput, month, buddhistYear);
   }
 
   /** The radio inputs ignore direct clicks (styled labels on top), so click the label text. */

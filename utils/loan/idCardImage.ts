@@ -1,6 +1,7 @@
-import { Browser, BrowserContext } from '@playwright/test';
+import { Browser, BrowserContext, test } from '@playwright/test';
 import * as fs from 'fs';
 import * as path from 'path';
+import { MONTH_ABBR_TH } from '../thaiDate';
 
 /**
  * Builds a TEST ID-card photo whose printed details match what the applicant types, so the app's
@@ -73,13 +74,12 @@ const CLEAR: Record<string, Rect> = {
   englishExpiry: { x: 1414, y: 1361, w: 250, h: 41 },
 };
 
-const TH_MONTHS = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
 const EN_MONTHS = ['Jan.', 'Feb.', 'Mar.', 'Apr.', 'May', 'Jun.', 'Jul.', 'Aug.', 'Sep.', 'Oct.', 'Nov.', 'Dec.'];
 
 /** Day, month (0-11) and A.D. year → { th: "1 ม.ค. 2540", en: "1 Jan. 1997" } as on Thai ID cards. */
 function formatCardDate(day: number, month: number, yearAD: number): { th: string; en: string } {
   return {
-    th: `${day} ${TH_MONTHS[month]} ${yearAD + 543}`,
+    th: `${day} ${MONTH_ABBR_TH[month]} ${yearAD + 543}`,
     en: `${day} ${EN_MONTHS[month]} ${yearAD}`,
   };
 }
@@ -257,4 +257,15 @@ export async function drawIdCard(
   } finally {
     await context.close();
   }
+}
+
+/** `drawIdCard` into the running test's output folder, as idCard-[<label>-]<ID number>.jpeg. */
+export function drawCardForTest(
+  browser: Browser,
+  holder: IdCardHolder,
+  options: IdCardImageOptions & { label?: string } = {},
+): Promise<string> {
+  const { label, ...imageOptions } = options;
+  const name = ['idCard', label, holder.idNumber].filter(Boolean).join('-');
+  return drawIdCard(browser, holder, test.info().outputPath(`${name}.jpeg`), imageOptions);
 }

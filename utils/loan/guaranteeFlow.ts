@@ -1,17 +1,16 @@
 import { Page, expect, test } from '@playwright/test';
-import * as path from 'path';
 import { RegisterPage } from '../../pages/registerPage';
 import { PersonalInfoPage } from '../../pages/personalInfoPage';
 import { DataConsentPage } from '../../pages/dataConsentPage';
 import { ApplicationDetailsPage, ApplicationDetails } from '../../pages/applicationDetailsPage';
-import { DocumentUploadPage, KycPhotos } from '../../pages/documentUploadPage';
+import { KycPhotos } from '../../pages/documentUploadPage';
 import { ContractPage } from '../../pages/contractPage';
-import { IdCardHolder, drawIdCard } from './idCardImage';
+import { IdCardHolder, drawCardForTest } from './idCardImage';
+import { attachAndSubmit, openDocuments } from './commonSteps';
 import { GuarantorInfo } from './types';
 import { applicationDetails } from './testData';
 import { guaranteeDefaults, kycScenarios } from './kycTestData';
-
-const IMAGES_DIR = path.join(__dirname, '..', 'images');
+import { succeeds } from '../wait';
 
 /** SIT answered "ไม่พบข้อมูล": no contract is waiting for this guarantor. */
 export class GuaranteeNotFoundError extends Error {}
@@ -51,9 +50,7 @@ export async function confirmGuarantee(page: Page, options: GuaranteeFlowOptions
   const { guarantor } = options;
   await page.context().clearPermissions();
 
-  const landing = new RegisterPage(page);
-  await landing.goto();
-  await landing.waitForAppLoad();
+  await new RegisterPage(page).open();
   await page.getByAltText('guarantor', { exact: true }).click();
   await page.waitForURL('**/guarantee/*');
 
@@ -76,11 +73,7 @@ export async function confirmGuarantee(page: Page, options: GuaranteeFlowOptions
   await page.waitForURL('**/guarantee/contracts');
 
   const contracts = page.getByRole('button', { name: 'กรอกข้อมูลผู้ค้ำประกัน' });
-  const noContract = await contracts
-    .first()
-    .waitFor({ timeout: 15000 })
-    .then(() => false)
-    .catch(() => true);
+  const noContract = !(await succeeds(contracts.first().waitFor({ timeout: 15000 })));
   if (noContract) {
     throw new Error(
       `No contract is waiting for guarantor ${guarantor.idNumber} on SIT (no "กรอกข้อมูลผู้ค้ำประกัน"). ` +
@@ -127,10 +120,7 @@ export async function confirmGuarantee(page: Page, options: GuaranteeFlowOptions
   await details.submitAndContinue();
 
   const photos = await options.photosFor(holder);
-  const documents = new DocumentUploadPage(page);
-  await documents.triggerCameraAndExpectDenied();
-  expect(await documents.attachPhotosUntilQuotaReached(IMAGES_DIR, photos)).toBeGreaterThan(0);
-  await documents.submit();
+  await attachAndSubmit(await openDocuments(page), photos);
   await page.waitForURL('**/guarantee/preview', { timeout: 120000 });
 
   // Contract preview ("ถัดไป") → [OTP] → … until /guarantee/complete. Seen 30/11/2026: sometimes
@@ -197,6 +187,17 @@ async function enterOtp(page: Page, code: string, screenText: string, buttonName
   await confirm.click();
 }
 
+/** A guarantor named in a loan application, plus the defaults the guarantee form still needs. */
+export function toGuaranteeConfirmer(guarantor: GuarantorInfo): GuaranteeConfirmer {
+  return {
+    ...guaranteeDefaults,
+    idNumber: guarantor.idNumber,
+    phone: guarantor.primaryPhone,
+    titlePrefix: guarantor.titlePrefix,
+    dateOfBirth: guarantor.dateOfBirth,
+  };
+}
+
 /**
  * `confirmGuarantee` for a guarantor named in a loan application, with the KYC photos that pass
  * everything (scenario A: the ID card is drawn from the details the guarantee form shows). Used
@@ -207,16 +208,10 @@ export async function confirmGuarantorOf(page: Page, guarantor: GuarantorInfo): 
   if (!browser) throw new Error('confirmGuarantorOf needs a browser to draw the ID card in');
   const scenario = kycScenarios.A;
   await confirmGuarantee(page, {
-    guarantor: {
-      ...guaranteeDefaults,
-      idNumber: guarantor.idNumber,
-      phone: guarantor.primaryPhone,
-      titlePrefix: guarantor.titlePrefix,
-      dateOfBirth: guarantor.dateOfBirth,
-    },
+    guarantor: toGuaranteeConfirmer(guarantor),
     applicationDetails,
     photosFor: async (holder) => {
-      const idCard = await drawIdCard(browser, holder, test.info().outputPath(`idCard-${holder.idNumber}.jpeg`));
+      const idCard = await drawCardForTest(browser, holder);
       return { ...scenario.photos, idCard };
     },
   });

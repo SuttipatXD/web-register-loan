@@ -1,4 +1,5 @@
 import { Page } from '@playwright/test';
+import { succeeds } from '../utils/wait';
 
 export class BasePage {
   readonly page: Page;
@@ -22,6 +23,11 @@ export class BasePage {
     const url = new URL(this.baseURL);
     url.pathname = url.pathname.replace(/\/$/, '') + path;
     return url.toString();
+  }
+
+  /** Waits for the app to move off `startUrl`; false if it is still there after `timeout`. */
+  leftUrl(startUrl: string, timeout: number): Promise<boolean> {
+    return succeeds(this.page.waitForURL((url) => url.toString() !== startUrl, { timeout }));
   }
 
   async waitForNetworkIdle(): Promise<void> {

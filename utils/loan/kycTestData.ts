@@ -3,6 +3,7 @@ import * as path from "path";
 import { KycPhotos } from "../../pages/documentUploadPage";
 import { currentLoanGroup, LoanProduct, personalInfo } from "./testData";
 import { generateThaiIdNumber } from "./generateThaiId";
+import { IMAGES_DIR, SIT_OTP } from "../constants";
 
 /**
  * KYC test cases from the UAT sheet "KYC เขตสุขภาพ เขต 5" (CR IT-SV-20260904-01, group rpho).
@@ -10,7 +11,7 @@ import { generateThaiIdNumber } from "./generateThaiId";
  * (loan menu) — this suite only drives each application through with the right photos and data.
  */
 
-export const IMAGES_DIR = path.join(__dirname, "..", "images");
+export { IMAGES_DIR };
 
 export type KycScenarioKey = "A" | "B" | "C" | "D";
 
@@ -239,7 +240,7 @@ export const guaranteeDefaults = {
    */
   firstname: "สมชาย",
   surname: "ทดสอบ",
-  otp: "123456",
+  otp: SIT_OTP,
   idLaserCode: "AA2222222222",
   monthlyIncome: "15000",
 };

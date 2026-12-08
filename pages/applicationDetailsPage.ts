@@ -1,5 +1,7 @@
 import { Page, Locator, expect } from '@playwright/test';
 import { BasePage } from './basePage';
+import { pollUntil } from '../utils/wait';
+import { openBirthdayDialog } from './birthdayPicker';
 
 export interface Address {
   provinceLabel: string;
@@ -175,9 +177,7 @@ export class ApplicationDetailsPage extends BasePage {
    * no year/month navigation needed.
    */
   async fillSalaryPaymentRound1(): Promise<void> {
-    await this.salaryPaymentDateInput.click();
-    const dialog = this.page.getByRole('dialog', { name: 'เลือกวันเกิด' });
-    await dialog.waitFor({ state: 'visible' });
+    const dialog = await openBirthdayDialog(this.page, this.salaryPaymentDateInput);
     await dialog
       .locator('button:not([class*="text-faint"])')
       .filter({ hasText: /^\d+$/ })
@@ -186,14 +186,68 @@ export class ApplicationDetailsPage extends BasePage {
     await this.salaryPaymentTimeInput.fill('12:00');
   }
 
+  /** Waits for a dependent dropdown to load more than its placeholder. */
+  private async waitForOptions(selector: string): Promise<void> {
+    await this.page.waitForFunction(
+      (s) => (document.querySelector(s) as HTMLSelectElement)?.options.length > 1,
+      selector
+    );
+  }
+
+  /** Pre-selected on most products; a required choice on ทะเบียนรถแลกเงิน. */
+  private async selectObjectiveIfEmpty(): Promise<void> {
+    if (!(await this.objectiveSelect.inputValue())) {
+      await this.objectiveSelect.selectOption({ index: 1 });
+    }
+  }
+
+  /** Province → district → subdistrict cascade, house number and the optional lines. */
+  private async fillAddress(address: Address): Promise<void> {
+    await this.provinceSelect.selectOption({ label: address.provinceLabel });
+    await this.amphurSelect.selectOption({ index: 1 });
+    await this.districtSelect.selectOption({ index: 1 });
+    await this.houseNumberInput.pressSequentially(address.houseNumber);
+    if (address.moo) {
+      await this.mooInput.pressSequentially(address.moo);
+    }
+    if (address.soi) {
+      await this.soiInput.pressSequentially(address.soi);
+    }
+    if (address.road) {
+      await this.roadInput.pressSequentially(address.road);
+    }
+  }
+
+  /** Verified live: checking these auto-copies the home address into current/work sections. */
+  private async copyHomeAddress(): Promise<void> {
+    await this.sameAsHomeForCurrentCheckbox.check();
+    await this.sameAsHomeForWorkCheckbox.check();
+  }
+
+  private async fillReference(
+    contact: ReferenceContact,
+    firstname: Locator,
+    lastname: Locator,
+    phone: Locator
+  ): Promise<void> {
+    await firstname.pressSequentially(contact.firstname);
+    await lastname.pressSequentially(contact.lastname);
+    await phone.pressSequentially(contact.phone);
+  }
+
+  /** For consents that only some products' forms have. */
+  private async checkIfPresent(checkbox: Locator): Promise<void> {
+    if (await checkbox.count()) {
+      await checkbox.check();
+    }
+  }
+
   /** ทะเบียนรถแลกเงิน only: motorcycle type/brand/model/registration year. */
   async fillVehicle(): Promise<void> {
     await this.vehicleTypeSelect.selectOption({ index: 1 });
     await this.vehicleBrandSelect.selectOption({ index: 1 });
     // Model options load after a brand is chosen.
-    await this.page.waitForFunction(
-      () => (document.querySelector('#car_model') as HTMLSelectElement)?.options.length > 1
-    );
+    await this.waitForOptions('#car_model');
     await this.vehicleModelSelect.selectOption({ index: 1 });
     await this.vehicleRegistrationYearSelect.selectOption({ index: 1 });
   }
@@ -206,13 +260,9 @@ export class ApplicationDetailsPage extends BasePage {
     await this.landNumberInput.pressSequentially('99');
     await this.deedProvinceSelect.selectOption({ label: 'กรุงเทพมหานคร' });
     // District options load after the province is chosen.
-    await this.page.waitForFunction(
-      () => (document.querySelector('#deed_amphur') as HTMLSelectElement)?.options.length > 1
-    );
+    await this.waitForOptions('#deed_amphur');
     await this.deedAmphurSelect.selectOption({ index: 1 });
-    await this.page.waitForFunction(
-      () => (document.querySelector('#deed_district') as HTMLSelectElement)?.options.length > 1
-    );
+    await this.waitForOptions('#deed_district');
     await this.deedDistrictSelect.selectOption({ index: 1 });
     await this.landOwnerSelect.selectOption({ label: 'ตนเอง' });
   }
@@ -237,10 +287,7 @@ export class ApplicationDetailsPage extends BasePage {
     } else {
       await this.referralSourceSelect.selectOption({ index: 1 });
     }
-    // Pre-selected on most products; a required choice on ทะเบียนรถแลกเงิน.
-    if (!(await this.objectiveSelect.inputValue())) {
-      await this.objectiveSelect.selectOption({ index: 1 });
-    }
+    await this.selectObjectiveIfEmpty();
     if (await this.vehicleTypeSelect.count()) {
       await this.fillVehicle();
     }
@@ -250,24 +297,9 @@ export class ApplicationDetailsPage extends BasePage {
 
     // The มือถือผ่อนสินค้า form pre-fills and locks the home address from the eligibility step.
     if (await this.provinceSelect.isEnabled()) {
-      await this.provinceSelect.selectOption({ label: info.homeAddress.provinceLabel });
-      await this.amphurSelect.selectOption({ index: 1 });
-      await this.districtSelect.selectOption({ index: 1 });
-      await this.houseNumberInput.pressSequentially(info.homeAddress.houseNumber);
-      if (info.homeAddress.moo) {
-        await this.mooInput.pressSequentially(info.homeAddress.moo);
-      }
-      if (info.homeAddress.soi) {
-        await this.soiInput.pressSequentially(info.homeAddress.soi);
-      }
-      if (info.homeAddress.road) {
-        await this.roadInput.pressSequentially(info.homeAddress.road);
-      }
+      await this.fillAddress(info.homeAddress);
     }
-
-    // Verified live: checking these auto-copies the home address into current/work sections.
-    await this.sameAsHomeForCurrentCheckbox.check();
-    await this.sameAsHomeForWorkCheckbox.check();
+    await this.copyHomeAddress();
 
     await this.occupationSelect.selectOption({ index: 1 });
     await this.officeNameSelect.selectOption({ index: 1 });
@@ -300,18 +332,25 @@ export class ApplicationDetailsPage extends BasePage {
       await this.bankBranchInput.pressSequentially(info.bankBranch);
     }
 
-    await this.reference1FirstnameInput.pressSequentially(info.reference1.firstname);
-    await this.reference1LastnameInput.pressSequentially(info.reference1.lastname);
-    await this.reference1PhoneInput.pressSequentially(info.reference1.phone);
+    await this.fillReference(
+      info.reference1,
+      this.reference1FirstnameInput,
+      this.reference1LastnameInput,
+      this.reference1PhoneInput
+    );
     await this.reference1RelationshipSelect.selectOption({ index: 1 });
-
-    await this.reference2FirstnameInput.pressSequentially(info.reference2.firstname);
-    await this.reference2LastnameInput.pressSequentially(info.reference2.lastname);
-    await this.reference2PhoneInput.pressSequentially(info.reference2.phone);
-
-    await this.reference3FirstnameInput.pressSequentially(info.reference3.firstname);
-    await this.reference3LastnameInput.pressSequentially(info.reference3.lastname);
-    await this.reference3PhoneInput.pressSequentially(info.reference3.phone);
+    await this.fillReference(
+      info.reference2,
+      this.reference2FirstnameInput,
+      this.reference2LastnameInput,
+      this.reference2PhoneInput
+    );
+    await this.fillReference(
+      info.reference3,
+      this.reference3FirstnameInput,
+      this.reference3LastnameInput,
+      this.reference3PhoneInput
+    );
 
     await this.contactReferencesConsentCheckbox.check();
 
@@ -322,15 +361,9 @@ export class ApplicationDetailsPage extends BasePage {
     await this.personalLoanTermsConsentCheckbox.check();
     await this.bankLoanDeductionConsentCheckbox.check();
     // Not on every product's form (e.g. absent for เกษตรสุขใจ).
-    if (await this.stampDutyConsentCheckbox.count()) {
-      await this.stampDutyConsentCheckbox.check();
-    }
-    if (await this.disclosureConsentCheckbox.count()) {
-      await this.disclosureConsentCheckbox.check();
-    }
-    if (await this.knoxGuardConsentCheckbox.count()) {
-      await this.knoxGuardConsentCheckbox.check();
-    }
+    await this.checkIfPresent(this.stampDutyConsentCheckbox);
+    await this.checkIfPresent(this.disclosureConsentCheckbox);
+    await this.checkIfPresent(this.knoxGuardConsentCheckbox);
   }
 
   /**
@@ -340,15 +373,10 @@ export class ApplicationDetailsPage extends BasePage {
    */
   async fillGuarantee(info: ApplicationDetails): Promise<void> {
     await this.referralSourceSelect.selectOption({ index: 1 });
-    if (!(await this.objectiveSelect.inputValue())) {
-      await this.objectiveSelect.selectOption({ index: 1 });
-    }
-    await this.provinceSelect.selectOption({ label: info.homeAddress.provinceLabel });
-    await this.amphurSelect.selectOption({ index: 1 });
-    await this.districtSelect.selectOption({ index: 1 });
-    await this.houseNumberInput.pressSequentially(info.homeAddress.houseNumber);
-    await this.sameAsHomeForCurrentCheckbox.check();
-    await this.sameAsHomeForWorkCheckbox.check();
+    await this.selectObjectiveIfEmpty();
+    const { provinceLabel, houseNumber } = info.homeAddress;
+    await this.fillAddress({ provinceLabel, houseNumber });
+    await this.copyHomeAddress();
 
     await this.occupationSelect.selectOption({ index: 1 });
     await this.positionSelect.selectOption({ index: 1 });
@@ -396,32 +424,21 @@ export class ApplicationDetailsPage extends BasePage {
       // gone by then, so check the URL first and never wait unbounded on the (detached) button.
       if (left()) return;
       if (await alreadySubmitted.isVisible()) {
-        const moved = await this.page
-          .waitForURL((url) => url.toString() !== startUrl, { timeout: 45000 })
-          .then(() => true)
-          .catch(() => false);
-        if (moved) return;
+        if (await this.leftUrl(startUrl, 45000)) return;
         throw new Error(
           'ApplicationDetailsPage: SIT says "ท่านทำรายการสำเร็จแล้ว ไม่สามารถทำรายการใหม่ได้" and did not ' +
             'move on within 45s — this ID number most likely already has an application on SIT ' +
             '(use an unused ID), or SIT is very slow to move on after accepting the form.'
         );
       }
-      const deadline = Date.now() + 10000;
-      while (
-        Date.now() < deadline &&
-        !left() &&
-        !(await this.nextButton.isEnabled({ timeout: 2000 }).catch(() => false))
-      ) {
-        await this.page.waitForTimeout(300);
-      }
+      await pollUntil(
+        this.page,
+        async () => left() || this.nextButton.isEnabled({ timeout: 2000 }).catch(() => false),
+        10000
+      );
       if (left()) return;
       await this.nextButton.click({ timeout: 10000 }).catch(() => {});
-      const navigated = await this.page
-        .waitForURL((url) => url.toString() !== startUrl, { timeout: 15000 })
-        .then(() => true)
-        .catch(() => false);
-      if (navigated) return;
+      if (await this.leftUrl(startUrl, 15000)) return;
     }
     throw new Error(
       'ApplicationDetailsPage: "ถัดไป" click did not navigate away after 3 attempts.'

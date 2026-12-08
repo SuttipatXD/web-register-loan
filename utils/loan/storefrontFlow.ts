@@ -1,18 +1,13 @@
 import { Page, expect, test } from "@playwright/test";
-import * as path from "path";
 import { RegisterPage } from "../../pages/registerPage";
 import { LoanMenuPage } from "../../pages/loanMenuPage";
 import { MobileLoanCheckPage } from "../../pages/mobileLoanCheckPage";
 import { DataConsentPage } from "../../pages/dataConsentPage";
 import { ApplicationDetailsPage } from "../../pages/applicationDetailsPage";
-import { DocumentUploadPage, KycPhotos } from "../../pages/documentUploadPage";
-import { OtpPage } from "../../pages/otpPage";
-import { ContractPage } from "../../pages/contractPage";
-import { ApplicationResultPage } from "../../pages/applicationResultPage";
 import { PersonalInfo, ApplicationDetails } from "./types";
 import { currentLoanGroup, StorefrontChoice } from "./testData";
-
-const IMAGES_DIR = path.join(__dirname, "..", "images");
+import { KycPhotos } from "../../pages/documentUploadPage";
+import { attachAndSubmit, confirmOtpAndExpectSuccess, openDocuments } from "./commonSteps";
 
 export interface StorefrontFlowOptions {
   /** Where the flow starts: a banner on the group landing page, or a product menu page. */
@@ -40,9 +35,7 @@ export async function applyForStorefrontLoan(
   await page.context().clearPermissions();
 
   if ("landingBannerAlt" in options.entry) {
-    const registerPage = new RegisterPage(page);
-    await registerPage.goto();
-    await registerPage.waitForAppLoad();
+    await new RegisterPage(page).open();
     await page.getByAltText(options.entry.landingBannerAlt).click();
   } else {
     await new LoanMenuPage(page, options.entry.menuSlug).goto();
@@ -98,16 +91,6 @@ export async function applyForStorefrontLoan(
   await detailsPage.fill(options.applicationDetails);
   await detailsPage.submitAndContinue();
 
-  const documentUploadPage = new DocumentUploadPage(page);
-  await documentUploadPage.triggerCameraAndExpectDenied();
-  const attachedCount =
-    await documentUploadPage.attachPhotosUntilQuotaReached(IMAGES_DIR, options.kycPhotos);
-  expect(attachedCount).toBeGreaterThan(0);
-  await documentUploadPage.submit();
-
-  // Sends a real SMS to personalInfo.primaryPhone. '123456' per QA's SIT-environment guidance.
-  await new OtpPage(page).enterCodeAndConfirm("123456");
-  await new ContractPage(page).continue();
-
-  expect(await new ApplicationResultPage(page).isSuccess()).toBeTruthy();
+  await attachAndSubmit(await openDocuments(page), options.kycPhotos);
+  await confirmOtpAndExpectSuccess(page);
 }

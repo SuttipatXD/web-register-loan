@@ -1,5 +1,4 @@
-import { Page, expect, test } from '@playwright/test';
-import * as path from 'path';
+import { Page, test } from '@playwright/test';
 import { LoanMenuPage } from '../../pages/loanMenuPage';
 import { EligibilityPage } from '../../pages/eligibilityPage';
 import { PersonalInfoPage } from '../../pages/personalInfoPage';
@@ -7,15 +6,12 @@ import { DataConsentPage } from '../../pages/dataConsentPage';
 import { ApplicationDetailsPage } from '../../pages/applicationDetailsPage';
 import { DocumentUploadPage, KycPhotos } from '../../pages/documentUploadPage';
 import { InsurancePage } from '../../pages/insurancePage';
-import { OtpPage } from '../../pages/otpPage';
-import { ContractPage } from '../../pages/contractPage';
-import { ApplicationResultPage } from '../../pages/applicationResultPage';
 import { LoanApplicationData } from './types';
 import { saveLastGuarantor } from './lastGuarantor';
 import { confirmGuarantorOf } from './guaranteeFlow';
 import { currentLoanGroup } from './testData';
-
-const IMAGES_DIR = path.join(__dirname, '..', 'images');
+import { attachAndSubmit, confirmOtpAndExpectSuccess, openDocuments } from './commonSteps';
+import { IMAGES_DIR } from '../constants';
 
 export interface ApplyFlowOptions {
   /** Menu page slug: /menu/<slug>, also the alt text of its "สมัครเลย" banner. */
@@ -101,19 +97,12 @@ export async function applyForLoan(page: Page, options: ApplyFlowOptions): Promi
   await detailsPage.fill(data.applicationDetails);
   await detailsPage.submitAndContinue();
 
-  const documentUploadPage = new DocumentUploadPage(page);
-  await documentUploadPage.triggerCameraAndExpectDenied();
+  const documentUploadPage = await openDocuments(page);
   if (options.atDocuments) {
     await options.atDocuments(documentUploadPage);
     return;
   }
-  const attachedCount = await documentUploadPage.attachPhotosUntilQuotaReached(
-    IMAGES_DIR,
-    options.kycPhotos,
-    options.skipDocuments
-  );
-  expect(attachedCount).toBeGreaterThan(0);
-  await documentUploadPage.submit();
+  await attachAndSubmit(documentUploadPage, options.kycPhotos, options.skipDocuments);
   await documentUploadPage.attachAdditionalDocumentsIfAsked(IMAGES_DIR);
 
   if (options.hasInsurance) {
@@ -138,12 +127,7 @@ export async function applyForLoan(page: Page, options: ApplyFlowOptions): Promi
     annotateInsurance('ไม่มีประกัน — สินค้านี้ไม่มีขั้นประกัน');
   }
 
-  // Sends a real SMS to data.personalInfo.primaryPhone — only run this with a phone number you
-  // can actually read the OTP from. '123456' per QA's SIT-environment guidance.
-  await new OtpPage(page).enterCodeAndConfirm('123456');
-  await new ContractPage(page).continue();
-
-  expect(await new ApplicationResultPage(page).isSuccess()).toBeTruthy();
+  await confirmOtpAndExpectSuccess(page);
 
   const guarantor = data.personalInfo.guarantor;
   const guarantorInForm = !!guarantor && personalInfoPage.guarantorFilled;

@@ -1,5 +1,6 @@
 import { test, expect, Page } from '@playwright/test';
 import { describeCase } from '../utils/describeCase';
+import { SIT_OTP } from '../utils/constants';
 import { AccidentInsurancePage } from '../pages/accidentInsurancePage';
 import { currentLoanGroup, getAccidentInsuranceApplicant } from '../utils/loan/testData';
 
@@ -10,8 +11,6 @@ import { currentLoanGroup, getAccidentInsuranceApplicant } from '../utils/loan/t
  * The OTP tests register applicants on SIT; SIT accepts the fixed OTP 123456 and sends no real SMS.
  * Each test name's [TC_xxx] refers to the UAT sheet's test case it covers.
  */
-const SIT_OTP = '123456';
-
 /** Full-page screenshot attached to the report as UAT evidence (shows under the test in the HTML report). */
 async function evidence(page: Page, label: string): Promise<void> {
   await test.info().attach(label, { body: await page.screenshot({ fullPage: true }), contentType: 'image/png' });
@@ -31,6 +30,12 @@ function trackOtpSends(page: Page): { count: number } {
   const sent = { count: 0 };
   page.on('request', (r) => { if (r.url().includes('/api/otp/send')) sent.count++; });
   return sent;
+}
+
+/** No OTP was requested and the page is still the registration form. */
+async function expectBlockedOnForm(page: Page, otp: { count: number }): Promise<void> {
+  await expect(page).toHaveURL(/\/accident-insurance\/register$/);
+  expect(otp.count).toBe(0);
 }
 
 test.describe(`ประกันอุบัติเหตุฟรี (TQM) กลุ่ม ${currentLoanGroup}`, () => {
@@ -71,7 +76,7 @@ test.describe(`ประกันอุบัติเหตุฟรี (TQM) �
       steps: 'เปิดหน้ากรอกข้อมูลโดยตรง → ตรวจช่องกรอก ข้อความยินยอม และเงื่อนไขประกัน',
       expected: 'มีช่องกรอกครบ ข้อความยินยอมระบุ 3 บริษัท เงื่อนไขอายุ 18-60 ปี/สัญชาติไทย/คุ้มครอง 30 วัน และไม่มีตัวเลือกใดถูกเลือก',
     });
-    await page.goto(insurance.portalUrl('/register'), { waitUntil: 'networkidle' });
+    await insurance.gotoRegister();
 
     for (const label of ['เลขบัตรประชาชน *', 'ชื่อ * (ไม่ต้องใส่คำนำหน้าชื่อ)', 'นามสกุล *', 'หมายเลขโทรศัพท์หลัก *', 'ระบุ ชื่อสังกัด/ตำบล/อำเภอ *']) {
       await expect(page.getByRole('textbox', { name: label, exact: true })).toBeVisible();
@@ -111,7 +116,7 @@ test.describe(`ประกันอุบัติเหตุฟรี (TQM) �
       steps: 'เปิดหน้ากรอกข้อมูล → ไม่กรอกอะไร → กด "รับรหัส OTP"',
       expected: 'เตือน "กรุณากรอกข้อมูลให้ครบถ้วน" 6 ช่อง และ "กรุณายอมรับข้อตกลง" อยู่หน้าเดิม ไม่ส่ง OTP',
     });
-    await page.goto(insurance.portalUrl('/register'), { waitUntil: 'networkidle' });
+    await insurance.gotoRegister();
     const otp = trackOtpSends(page);
 
     await insurance.requestOtpButton.click();
@@ -119,8 +124,7 @@ test.describe(`ประกันอุบัติเหตุฟรี (TQM) �
     // ID, first name, surname, birthday, phone, affiliation.
     await expect(insurance.requiredFieldErrors).toHaveCount(6);
     await expect(insurance.consentRequiredError).toBeVisible();
-    await expect(page).toHaveURL(/\/accident-insurance\/register$/);
-    expect(otp.count).toBe(0);
+    await expectBlockedOnForm(page, otp);
     await evidence(page, 'แจ้งเตือนเมื่อไม่กรอกข้อมูล');
   });
 
@@ -131,7 +135,7 @@ test.describe(`ประกันอุบัติเหตุฟรี (TQM) �
       steps: 'กรอกข้อมูลครบ → เลือก "ไม่รับสิทธิ์" → กด "รับรหัส OTP"',
       expected: 'เตือน "กรุณายอมรับข้อตกลง" อยู่หน้าเดิม ไม่ส่ง OTP',
     });
-    await page.goto(insurance.portalUrl('/register'), { waitUntil: 'networkidle' });
+    await insurance.gotoRegister();
     const otp = trackOtpSends(page);
 
     await insurance.fill(getAccidentInsuranceApplicant());
@@ -140,8 +144,7 @@ test.describe(`ประกันอุบัติเหตุฟรี (TQM) �
 
     await expect(insurance.consentRequiredError).toBeVisible();
     await expect(insurance.requiredFieldErrors).toHaveCount(0);
-    await expect(page).toHaveURL(/\/accident-insurance\/register$/);
-    expect(otp.count).toBe(0);
+    await expectBlockedOnForm(page, otp);
     await insurance.consentRequiredError.scrollIntoViewIfNeeded();
     await evidence(page, 'เลือกไม่รับสิทธิ์');
   });
@@ -153,7 +156,7 @@ test.describe(`ประกันอุบัติเหตุฟรี (TQM) �
       steps: 'กรอกทุกช่องยกเว้นชื่อสังกัด → เลือก "รับสิทธิ์" → กด "รับรหัส OTP"',
       expected: 'เตือน "กรุณากรอกข้อมูลให้ครบถ้วน" เฉพาะช่องสังกัด 1 ช่อง ไม่ส่ง OTP',
     });
-    await page.goto(insurance.portalUrl('/register'), { waitUntil: 'networkidle' });
+    await insurance.gotoRegister();
     const otp = trackOtpSends(page);
 
     await insurance.fillAndAccept(getAccidentInsuranceApplicant({ affiliation: '' }));
@@ -161,8 +164,7 @@ test.describe(`ประกันอุบัติเหตุฟรี (TQM) �
 
     await expect(insurance.requiredFieldErrors).toHaveCount(1);
     await expect(insurance.affiliationInput).toHaveAttribute('aria-invalid', 'true');
-    await expect(page).toHaveURL(/\/accident-insurance\/register$/);
-    expect(otp.count).toBe(0);
+    await expectBlockedOnForm(page, otp);
     await insurance.requiredFieldErrors.scrollIntoViewIfNeeded();
     await evidence(page, 'เว้นช่องชื่อสังกัด');
   });
@@ -174,7 +176,7 @@ test.describe(`ประกันอุบัติเหตุฟรี (TQM) �
       steps: 'พิมพ์เลขเกินความยาว และพิมพ์ตัวอักษรปนตัวเลข ในช่องเลขบัตรและเบอร์โทร',
       expected: 'ช่องตัดเหลือ 13 และ 10 หลักตามลำดับ และตัวอักษรไม่ถูกรับเข้าช่อง',
     });
-    await page.goto(insurance.portalUrl('/register'), { waitUntil: 'networkidle' });
+    await insurance.gotoRegister();
 
     await insurance.idNumberInput.pressSequentially('12345678901234');
     await insurance.primaryPhoneInput.pressSequentially('09939286951');
@@ -199,15 +201,14 @@ test.describe(`ประกันอุบัติเหตุฟรี (TQM) �
         expected: 'เตือน "เลขบัตรประชาชนไม่ถูกต้อง" อยู่หน้าเดิม ไม่ส่ง OTP',
         data: `เลขบัตรที่ใช้: ${idNumber} (${name})`,
       });
-      await page.goto(insurance.portalUrl('/register'), { waitUntil: 'networkidle' });
+      await insurance.gotoRegister();
       const otp = trackOtpSends(page);
 
       await insurance.fillAndAccept(getAccidentInsuranceApplicant({ idNumber }));
       await insurance.requestOtpButton.click();
 
       await expect(page.getByText('เลขบัตรประชาชนไม่ถูกต้อง')).toBeVisible();
-      await expect(page).toHaveURL(/\/accident-insurance\/register$/);
-      expect(otp.count).toBe(0);
+      await expectBlockedOnForm(page, otp);
       await page.getByText('เลขบัตรประชาชนไม่ถูกต้อง').scrollIntoViewIfNeeded();
       await evidence(page, `เลขบัตรไม่ถูกต้อง (${name})`);
     });
@@ -220,7 +221,7 @@ test.describe(`ประกันอุบัติเหตุฟรี (TQM) �
       steps: 'ติ๊ก "ไม่ทราบวันที่ และ เดือนเกิด" เลือกปี 2540 แล้วโหลดหน้าใหม่ ติ๊ก "ไม่ทราบวันที่เกิด อย่างเดียว" เลือกเดือนมี.ค. ปี 2540',
       expected: 'ช่องวันเกิดแสดง --/--/2540 และ --/03/2540 ตามลำดับ',
     });
-    await page.goto(insurance.portalUrl('/register'), { waitUntil: 'networkidle' });
+    await insurance.gotoRegister();
     await insurance.fillBirthYearOnly(2540);
     await expect(insurance.birthdayInput).toHaveValue('--/--/2540');
     await evidence(page, 'วันเกิดเฉพาะปี');
@@ -292,7 +293,7 @@ test.describe(`ประกันอุบัติเหตุฟรี (TQM) �
         steps: 'กรอกข้อมูลครบ → รับ OTP → ใส่รหัส 000000 → ยืนยัน',
         expected: 'ระบบตอบ 422 แจ้ง "รหัส OTP ไม่ถูกต้องหรือหมดอายุ" อยู่หน้า OTP ไม่ลงทะเบียน',
       });
-      await page.goto(insurance.portalUrl('/register'), { waitUntil: 'networkidle' });
+      await insurance.gotoRegister();
       await insurance.fillAndAccept(getAccidentInsuranceApplicant());
       await insurance.requestOtp();
 
@@ -316,7 +317,7 @@ test.describe(`ประกันอุบัติเหตุฟรี (TQM) �
           expected: 'ระบบต้องไม่ลงทะเบียนสำเร็จ (ไม่ถึงหน้า success) ไม่ว่าจะเตือนที่ฟอร์มหรือปฏิเสธหลัง OTP',
           data: `วันเกิดที่ใช้: ${dateOfBirth} (${name})`,
         });
-        await page.goto(insurance.portalUrl('/register'), { waitUntil: 'networkidle' });
+        await insurance.gotoRegister();
         await insurance.fillAndAccept(getAccidentInsuranceApplicant({ dateOfBirth }));
         await insurance.requestOtpButton.click();
 
@@ -347,14 +348,14 @@ test.describe(`ประกันอุบัติเหตุฟรี (TQM) �
       test.info().annotations.push({ type: 'ข้อมูลทดสอบ', description: `เลขบัตร ${applicant.idNumber}` });
 
       // 1) A real, successful registration — the ID the second attempt must be refused for.
-      await page.goto(insurance.portalUrl('/register'), { waitUntil: 'networkidle' });
+      await insurance.gotoRegister();
       await insurance.fillAndAccept(applicant);
       await insurance.requestOtp();
       await insurance.confirmOtp(SIT_OTP);
       await expect(insurance.successHeading).toBeVisible();
 
       // 2) The same ID again.
-      await page.goto(insurance.portalUrl('/register'), { waitUntil: 'networkidle' });
+      await insurance.gotoRegister();
       await insurance.fillAndAccept(applicant);
       await insurance.requestOtp();
       await insurance.submitOtp(SIT_OTP);
@@ -375,7 +376,7 @@ test.describe(`ประกันอุบัติเหตุฟรี (TQM) �
       await page.route('**/api/accident-insurance/confirm', (route) =>
         route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ registered: false, quota_full: true }) }),
       );
-      await page.goto(insurance.portalUrl('/register'), { waitUntil: 'networkidle' });
+      await insurance.gotoRegister();
       await insurance.fillAndAccept(getAccidentInsuranceApplicant());
       await insurance.requestOtp();
       await insurance.submitOtp(SIT_OTP);

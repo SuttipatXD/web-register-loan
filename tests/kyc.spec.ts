@@ -1,17 +1,15 @@
-import { expect, Page, test } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import * as path from 'path';
-import { drawIdCard } from '../utils/loan/idCardImage';
+import { drawCardForTest } from '../utils/loan/idCardImage';
 import { KycPhotos } from '../pages/documentUploadPage';
-import { applyForLoan } from '../utils/loan/applyFlow';
-import { applyForStorefrontLoan } from '../utils/loan/storefrontFlow';
-import { confirmGuarantee } from '../utils/loan/guaranteeFlow';
+import { applyForProduct } from '../utils/loan/products';
+import { confirmGuarantee, toGuaranteeConfirmer } from '../utils/loan/guaranteeFlow';
 import { describeCase } from '../utils/describeCase';
 import { generateThaiIdNumber } from '../utils/loan/generateThaiId';
 import {
   applicationDetails,
   currentLoanGroup,
   getLoanTestData,
-  getStorefrontChoice,
   loanApplicantNames,
   personalInfo,
   LoanProduct,
@@ -28,6 +26,7 @@ import {
   kycScenarios,
   missingPhotos,
 } from '../utils/loan/kycTestData';
+import { PERSONAL_INFO_PREREQUISITE, SKIP_NO_PERSONAL_INFO } from '../utils/constants';
 
 /**
  * UAT sheet "KYC เขตสุขภาพ เขต 5" — run with `npm run test:kyc:<group>` (rpho, rpho_other, fda).
@@ -52,56 +51,6 @@ test.use({ screenshot: { mode: 'on', fullPage: true } });
 // photos or save the contract; a normal case still takes ~45s.
 test.describe.configure({ mode: 'default', retries: 1, timeout: 240_000 });
 
-type Runner = (page: Page, kase: KycCase, kycPhotos: KycPhotos) => Promise<void>;
-
-/** How to apply for each product — same settings as its own spec file. */
-const runners: Record<LoanProduct, Runner> = {
-  happyTavikoon: (page, kase, kycPhotos) =>
-    applyForLoan(page, { menuSlug: 'sukjai', hasInsurance: true, data: dataFor('happyTavikoon', kase), kycPhotos }),
-  kasetSukjai: (page, kase, kycPhotos) =>
-    applyForLoan(page, { menuSlug: 'kasetsukjai', hasInsurance: true, data: dataFor('kasetSukjai', kase), kycPhotos }),
-  carTitleLoan: (page, kase, kycPhotos) =>
-    applyForLoan(page, {
-      menuSlug: 'rotleakngern',
-      hasDebtBurdenPage: true,
-      hasInsurance: true,
-      data: dataFor('carTitleLoan', kase),
-      kycPhotos,
-    }),
-  landTitleLoan: (page, kase, kycPhotos) =>
-    applyForLoan(page, {
-      menuSlug: 'landforcash',
-      ownConsentPage: true,
-      hasDebtBurdenPage: true,
-      hasInsurance: false,
-      data: dataFor('landTitleLoan', kase),
-      kycPhotos,
-    }),
-  mobileInstallment: (page, kase, kycPhotos) =>
-    applyForStorefrontLoan(page, {
-      entry: { landingBannerAlt: 'mobile' },
-      product: getStorefrontChoice('mobileInstallment'),
-      personalInfo: dataFor('mobileInstallment', kase).personalInfo,
-      applicationDetails,
-      kycPhotos,
-    }),
-  applianceLoan: (page, kase, kycPhotos) =>
-    applyForStorefrontLoan(page, {
-      entry: { landingBannerAlt: 'bnpl' },
-      product: getStorefrontChoice('applianceLoan'),
-      personalInfo: dataFor('applianceLoan', kase).personalInfo,
-      applicationDetails,
-      kycPhotos,
-    }),
-  mobileTanjai: (page, kase, kycPhotos) =>
-    applyForStorefrontLoan(page, {
-      entry: { menuSlug: 'tgf', bannerAlt: 'tgf' },
-      personalInfo: dataFor('mobileTanjai', kase).personalInfo,
-      applicationDetails,
-      kycPhotos,
-    }),
-};
-
 /** The product's usual test data with the case's applicant / guarantor ID and phone. */
 function dataFor(product: LoanProduct, kase: KycCase) {
   const data = getLoanTestData(product)!;
@@ -119,6 +68,11 @@ function dataFor(product: LoanProduct, kase: KycCase) {
     },
   };
 }
+
+const KYC_PREREQUISITE = PERSONAL_INFO_PREREQUISITE.replace(
+  'ไม่เช่นนั้น',
+  'และมีไฟล์รูปในโฟลเดอร์ utils/images ไม่เช่นนั้น',
+);
 
 /** The three KYC checks in plain words, for the HTML report. */
 const KYC_RULE =
@@ -141,7 +95,7 @@ function annotate(kase: KycCase): void {
   if (kase.guarantor) people.push(`ผู้ค้ำ ${kase.guarantor.idNumber} / ${kase.guarantor.phone}`);
   describeCase({
     rule: KYC_RULE,
-    prerequisite: 'ต้องใส่เลขบัตร laser code และเบอร์โทร (ข้อมูลที่ QA อนุมัติ) ใน utils/loan/testData.ts และมีไฟล์รูปในโฟลเดอร์ utils/images ไม่เช่นนั้นเคสถูกข้าม',
+    prerequisite: KYC_PREREQUISITE,
     steps: `สมัครสินเชื่อตามปกติ แล้วแนบรูปชุดทดสอบ: ${scenario.photoDescription} ${kase.guarantor ? '(ใบสมัครระบุผู้ค้ำด้วย)' : ''}`,
     expected: `สมัครได้จนส่งใบสมัครสำเร็จ ${plainKycResult(scenario)}`,
   });
@@ -169,7 +123,7 @@ for (const group of kycProductGroups) {
       test(`${kase.id} ${scenario.title} (${testTypeLabel(scenario.testType)})`, async ({ page, browser }) => {
         const missing = missingPhotos(scenario);
         test.skip(missing.length > 0, `ยังไม่มีรูปใน utils/images: ${missing.join(', ')}`);
-        test.skip(!getLoanTestData(group.product), 'Set QA-approved personal info in utils/loan/testData.ts first.');
+        test.skip(!getLoanTestData(group.product), SKIP_NO_PERSONAL_INFO);
         annotate(kase);
 
         let photos: KycPhotos = scenario.photos;
@@ -178,18 +132,13 @@ for (const group of kycProductGroups) {
           // the card prints exactly what the form is filled with.
           const glare = idCardGlareCases.has(kase.id);
           if (glare) test.info().annotations.push({ type: 'รูปบัตร', description: 'มีแสงสะท้อนบนบัตร (ภาพชัด อ่านข้อมูลได้)' });
-          const card = await drawIdCard(
-            browser,
-            dataFor(group.product, kase).personalInfo,
-            test.info().outputPath(`idCard-${kase.applicant.idNumber}.jpeg`),
-            { glare },
-          );
+          const card = await drawCardForTest(browser, dataFor(group.product, kase).personalInfo, { glare });
           photos = { ...photos, idCard: card };
         }
         await attachPhoto('รูปบัตรที่แนบ', photos.idCard!);
         await attachPhoto('รูปถ่ายตัวเองที่แนบ', photos.selfie!);
 
-        await runners[group.product](page, kase, photos);
+        await applyForProduct(page, group.product, dataFor(group.product, kase), { kycPhotos: photos });
       });
     }
   });
@@ -201,10 +150,10 @@ test.describe(`[${currentLoanGroup}] เมนู ยืนยันการค
     test(`${kase.id} ผู้ค้ำยืนยันการค้ำประกัน: ${scenario.title} (${testTypeLabel(scenario.testType)})`, async ({ page, browser }) => {
       const missing = missingPhotos(scenario);
       test.skip(missing.length > 0, `ยังไม่มีรูปใน utils/images: ${missing.join(', ')}`);
-      test.skip(!getLoanTestData(guaranteeLoanProduct), 'Set QA-approved personal info in utils/loan/testData.ts first.');
+      test.skip(!getLoanTestData(guaranteeLoanProduct), SKIP_NO_PERSONAL_INFO);
       describeCase({
         rule: KYC_RULE + ' ผู้ค้ำต้องถูกระบุในสัญญาที่สมัครไว้แล้วและรออยู่ สัญญายืนยันได้ครั้งเดียว จึงต้องสมัครสินเชื่อใหม่ก่อนทุกครั้ง',
-        prerequisite: 'ต้องใส่เลขบัตร laser code และเบอร์โทร (ข้อมูลที่ QA อนุมัติ) ใน utils/loan/testData.ts และมีไฟล์รูปในโฟลเดอร์ utils/images ไม่เช่นนั้นเคสถูกข้าม',
+        prerequisite: KYC_PREREQUISITE,
         steps: `สมัคร${loanApplicantNames[guaranteeLoanProduct]}ที่ระบุผู้ค้ำก่อน → ผู้ค้ำกดแบนเนอร์ผู้ค้ำ ใส่เบอร์และเลขบัตร → OTP 123456 → กรอกข้อมูล → แนบรูปชุดทดสอบ: ${scenario.photoDescription} → ยืนยันค้ำประกัน`,
         expected: `ขึ้นหน้า "บันทึกข้อมูลผู้ค้ำประกันสำเร็จ" ${plainKycResult(scenario)}`,
       });
@@ -231,16 +180,9 @@ test.describe(`[${currentLoanGroup}] เมนู ยืนยันการค
       };
       const loan = { ...base, personalInfo: { ...base.personalInfo, guarantor } };
       await test.step(`สมัครสินเชื่อ ${loanApplicantNames[guaranteeLoanProduct]} (มีผู้ค้ำ)`, async () => {
-        const applicantCard = await drawIdCard(
-          browser,
-          loan.personalInfo,
-          test.info().outputPath(`idCard-applicant-${loan.personalInfo.idNumber}.jpeg`),
-        );
-        // Same settings as the แฮปปี้ทวีคูณ runner, with the guarantor's name changed above.
-        await applyForLoan(page, {
-          menuSlug: 'sukjai',
-          hasInsurance: true,
-          data: loan,
+        const applicantCard = await drawCardForTest(browser, loan.personalInfo, { label: 'applicant' });
+        // The guarantor's name was changed above.
+        await applyForProduct(page, guaranteeLoanProduct, loan, {
           recordGuarantor: false, // confirmed right below, nothing left waiting
           kycPhotos: { idCard: applicantCard, selfie: 'face.png' },
         });
@@ -248,18 +190,12 @@ test.describe(`[${currentLoanGroup}] เมนู ยืนยันการค
 
       // 2) The guarantor confirms it — the KYC photos under test are uploaded here.
       await test.step('ยืนยันการค้ำประกันในนามผู้ค้ำ', () => confirmGuarantee(page, {
-        guarantor: {
-          ...guaranteeDefaults,
-          idNumber: guarantor.idNumber,
-          phone: guarantor.primaryPhone,
-          titlePrefix: guarantor.titlePrefix,
-          dateOfBirth: guarantor.dateOfBirth,
-        },
+        guarantor: toGuaranteeConfirmer(guarantor),
         applicationDetails,
         photosFor: async (holder) => {
           let photos: KycPhotos = scenario.photos;
           if (scenario.idCardFromApplicant) {
-            const idCard = await drawIdCard(browser, holder, test.info().outputPath(`idCard-${holder.idNumber}.jpeg`));
+            const idCard = await drawCardForTest(browser, holder);
             photos = { ...photos, idCard };
           }
           await attachPhoto('รูปบัตรที่แนบ', photos.idCard!);
@@ -297,14 +233,11 @@ test.describe(`[${currentLoanGroup}] สมัครสินเชื่อเ�
     });
     notes.push({ type: 'ผลที่คาด', description: 'มี popup แจ้งเตือน และแนบรูปซ้ำในช่อง "ถ่ายรูปตนเอง" ไม่ได้' });
 
-    const card = await drawIdCard(browser, loan.personalInfo, test.info().outputPath(`idCard-${kase.applicant.idNumber}.jpeg`));
+    const card = await drawCardForTest(browser, loan.personalInfo);
     notes.push({ type: 'รูปที่ใช้', description: `${path.basename(card)} ทั้งช่องบัตรประชาชนและช่องถ่ายรูปตนเอง` });
     await attachPhoto('รูปบัตรที่แนบ (ใช้ซ้ำในช่องรูปตนเอง)', card);
 
-    await applyForLoan(page, {
-      menuSlug: 'sukjai',
-      hasInsurance: true,
-      data: loan,
+    await applyForProduct(page, guaranteeLoanProduct, loan, {
       atDocuments: async (documents) => {
         const idCard = await documents.attachOnce(0, card);
         notes.push({ type: 'ช่องบัตรประชาชน', description: idCard.previewed ? 'รับรูป' : `ไม่รับรูป — ${idCard.popup ?? ''}` });

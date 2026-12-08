@@ -1,5 +1,8 @@
 import { Page, Locator } from '@playwright/test';
 import { BasePage } from './basePage';
+import { openBirthdayDialog, pickBirthMonthYear, pickBirthYearOnly, pickMonth } from './birthdayPicker';
+import { MONTH_FULL_TH } from '../utils/thaiDate';
+import { pollUntil } from '../utils/wait';
 
 export interface GuarantorInfo {
   idNumber: string;
@@ -27,12 +30,6 @@ export interface PersonalInfo {
   /** Filled only when the group's form has a guarantor section ("ข้อมูลผู้ค้ำ"). */
   guarantor?: GuarantorInfo;
 }
-
-const MONTH_ABBR_TH = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
-const MONTH_FULL_TH = [
-  'มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน',
-  'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม',
-];
 
 /**
  * Personal info / underwriting form (/register/moih/check).
@@ -85,9 +82,7 @@ export class PersonalInfoPage extends BasePage {
     const month = parseInt(monthStr, 10);
     const targetYear = parseInt(yearStr, 10);
 
-    await input.click();
-    const dialog = this.page.getByRole('dialog', { name: 'เลือกวันเกิด' });
-    await dialog.waitFor({ state: 'visible' });
+    const dialog = await openBirthdayDialog(this.page, input);
 
     const header = dialog.locator('[aria-live="polite"]');
     await header.click();
@@ -105,54 +100,21 @@ export class PersonalInfoPage extends BasePage {
       currentYear++;
     }
 
-    await dialog.getByRole('button', { name: MONTH_ABBR_TH[month - 1], exact: true }).click();
+    await pickMonth(dialog, month);
 
     const dayLabel = `${day} ${MONTH_FULL_TH[month - 1]} ${targetYear}`;
     await dialog.getByRole('button', { name: dayLabel, exact: true }).click();
   }
 
-  /**
-   * "ไม่ทราบวันที่เกิด อย่างเดียว (โปรดเลือกเดือนและปีเกิด)": tick the checkbox (by its label), then
-   * the calendar opens on a month grid for the current year; clicking the year in its header
-   * switches to the decade-paged year picker, and picking a year returns to the month grid.
-   */
+  /** Month and year only — see pickBirthMonthYear. */
   async fillBirthMonthYear(dateOfBirth: string): Promise<void> {
-    const month = parseInt(dateOfBirth.split('/')[1], 10);
-
-    await this.page.getByText('ไม่ทราบวันที่เกิด อย่างเดียว').click();
-    const dialog = await this.pickBirthYear(dateOfBirth, true);
-    await dialog.getByRole('button', { name: MONTH_ABBR_TH[month - 1], exact: true }).click();
+    const [, month, year] = dateOfBirth.split('/').map((part) => parseInt(part, 10));
+    await pickBirthMonthYear(this.page, this.birthdayInput, month, year);
   }
 
-  /**
-   * "ไม่ทราบวันที่ และ เดือนเกิด": tick the checkbox (by its label — the input ignores direct
-   * clicks), then the calendar becomes a decade-paged year picker (value ends up '--/--/YYYY').
-   */
+  /** Year only — see pickBirthYearOnly. */
   async fillBirthYearOnly(dateOfBirth: string): Promise<void> {
-    await this.page.getByText('ไม่ทราบวันที่ และ เดือนเกิด').click();
-    await this.pickBirthYear(dateOfBirth);
-  }
-
-  private async pickBirthYear(dateOfBirth: string, fromMonthView = false): Promise<Locator> {
-    const targetYear = parseInt(dateOfBirth.split('/')[2], 10);
-
-    await this.birthdayInput.click();
-    const dialog = this.page.getByRole('dialog', { name: 'เลือกวันเกิด' });
-    await dialog.waitFor({ state: 'visible' });
-
-    if (fromMonthView) {
-      await dialog.getByRole('button', { name: /^\d{4}$/ }).click();
-    }
-
-    const yearButton = dialog.getByRole('button', { name: String(targetYear), exact: true });
-    const previous = dialog.getByRole('button', { name: 'ก่อนหน้า' });
-    const next = dialog.getByRole('button', { name: 'ถัดไป' });
-    for (let i = 0; i < 20 && !(await yearButton.isVisible()); i++) {
-      const range = (await dialog.getByRole('button', { name: /^\d{4}-\d{4}$/ }).innerText()).split('-');
-      await (targetYear < parseInt(range[0], 10) ? previous : next).click();
-    }
-    await yearButton.click();
-    return dialog;
+    await pickBirthYearOnly(this.page, this.birthdayInput, parseInt(dateOfBirth.split('/')[2], 10));
   }
 
   async fill(info: PersonalInfo): Promise<void> {
@@ -208,16 +170,9 @@ export class PersonalInfoPage extends BasePage {
   async submitAndContinue(): Promise<void> {
     const startUrl = this.page.url();
     for (let attempt = 0; attempt < 3; attempt++) {
-      const deadline = Date.now() + 10000;
-      while (Date.now() < deadline && !(await this.nextButton.isEnabled())) {
-        await this.page.waitForTimeout(300);
-      }
+      await pollUntil(this.page, () => this.nextButton.isEnabled(), 10000);
       await this.nextButton.click();
-      const navigated = await this.page
-        .waitForURL((url) => url.toString() !== startUrl, { timeout: 5000 })
-        .then(() => true)
-        .catch(() => false);
-      if (navigated) return;
+      if (await this.leftUrl(startUrl, 5000)) return;
     }
     throw new Error('PersonalInfoPage: "ถัดไป" click did not navigate away after 3 attempts.');
   }

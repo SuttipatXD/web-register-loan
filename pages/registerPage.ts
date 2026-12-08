@@ -19,6 +19,12 @@ export class RegisterPage extends BasePage {
     return this.page.goto(this.urlFor(this.path));
   }
 
+  /** Opens the group landing page and waits for it to finish loading. */
+  async open(): Promise<void> {
+    await this.goto();
+    await this.waitForAppLoad();
+  }
+
   async waitForAppLoad(): Promise<void> {
     await this.waitForNetworkIdle();
     await this.loadingIndicator.waitFor({ state: 'detached', timeout: 15000 }).catch(() => {});
