@@ -101,6 +101,7 @@ test.describe(`ประกันอุบัติเหตุฟรี (TQM) �
       'สัญชาติไทย',
       'ระยะเวลาความคุ้มครอง 30 วัน',
       /สงวนสิทธิ์ความคุ้มครองเฉพาะ/,
+      'รับประกันภัยโดย บริษัท เจนเนอราลี่ ประกันภัย (ไทยแลนด์) จำกัด (มหาชน)',
     ]);
 
     // Figma comment #9: the customer must opt in themselves — nothing is pre-selected.
@@ -274,7 +275,7 @@ test.describe(`ประกันอุบัติเหตุฟรี (TQM) �
 
       await expect(insurance.successHeading).toBeVisible();
       await expect(
-        page.getByText(/เป็นไปตามที่บริษัท ทีคิวเอ็ม อินชัวร์รันส์ โบรคเกอร์ จำกัด กำหนด/),
+        page.getByText(/เป็นไปตามที่บริษัท เจนเนอราลี่ ประกันภัย \(ไทยแลนด์\) จำกัด \(มหาชน\) กำหนด/),
       ).toBeVisible();
       await expect(page.getByRole('link', { name: 'สมัครสินเชื่อออนไลน์' })).toHaveAttribute(
         'href',
