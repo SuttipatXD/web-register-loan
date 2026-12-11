@@ -118,7 +118,16 @@ export class PersonalInfoPage extends BasePage {
   }
 
   async fill(info: PersonalInfo): Promise<void> {
-    await this.creditAmountSelect.selectOption(info.desiredCreditAmount);
+    // Some products now open with "คำนวณวงเงินอนุมัติสินเชื่อ": the income is typed first and the
+    // credit limit is derived from it, so there is no "วงเงินที่ท่านต้องการ" list to pick from.
+    const incomeFirst = this.page.getByRole('textbox', { name: /^รายได้หลักรวมรายได้อื่นๆ/ });
+    await this.creditAmountSelect.or(incomeFirst).first().waitFor({ timeout: 30000 });
+    const calculatesLimit = (await this.creditAmountSelect.count()) === 0;
+    if (calculatesLimit) {
+      await incomeFirst.pressSequentially(info.monthlyIncome);
+    } else {
+      await this.creditAmountSelect.selectOption(info.desiredCreditAmount);
+    }
     await this.idNumberInput.pressSequentially(info.idNumber);
     await this.idLaserCodeInput.pressSequentially(info.idLaserCode);
     await this.titlePrefixSelect.selectOption(info.titlePrefix);
@@ -129,7 +138,7 @@ export class PersonalInfoPage extends BasePage {
     if (info.secondaryPhone) {
       await this.secondaryPhoneInput.pressSequentially(info.secondaryPhone);
     }
-    await this.monthlyIncomeInput.pressSequentially(info.monthlyIncome);
+    if (!calculatesLimit) await this.monthlyIncomeInput.pressSequentially(info.monthlyIncome);
     this.guarantorFilled = await this.fillGuarantorIfPresent(info.guarantor);
   }
 
