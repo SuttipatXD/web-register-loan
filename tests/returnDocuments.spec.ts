@@ -142,7 +142,8 @@ async function expectRejectedAsMismatch(returned: ReturnedDocumentsPage, popup: 
 test.use({ screenshot: { mode: 'on', fullPage: true } });
 // Every case builds its own contract with a fresh applicant, so cases don't depend on each other and
 // can run in parallel workers. Cases that must share one contract are grouped in a describe below.
-test.describe.configure({ mode: 'parallel', retries: 0, timeout: 420_000 });
+// Smart อสม.'s application form is long and a guarantor's case runs a second journey (7 minutes was not enough).
+test.describe.configure({ mode: 'parallel', retries: 0, timeout: currentLoanGroup === 'osm' ? 720_000 : 420_000 });
 
 
 test.describe(`[${currentLoanGroup}] แนบเอกสารเพิ่มหลังทีม CP ตีกลับ`, () => {

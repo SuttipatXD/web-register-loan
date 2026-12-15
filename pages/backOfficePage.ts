@@ -1,8 +1,11 @@
-import { Page } from '@playwright/test';
+import { Page, type Cookie } from '@playwright/test';
 import { BasePage } from './basePage';
 import type { ReturnedDoc } from './returnedDocumentsPage';
 
 const BO_URL = (process.env.BO_URL || 'https://bo-sit.fsmartcapital.co.th:8445').replace(/\/$/, '');
+
+/** The BO session of this worker: signed in once, reused by the next cases (each has a fresh browser). */
+let boSession: Cookie[] | undefined;
 
 // Radio group in the KYC review form: "ผ่าน" = Y, "ไม่ผ่าน" = N.
 // idCard = รูปบัตร (check_cuscard), face = รูปคู่บัตร/รูปหน้า (check_verify_member).
@@ -37,11 +40,27 @@ export class BackOfficePage extends BasePage {
     const user = process.env.BO_USERNAME;
     const pass = process.env.BO_PASSWORD;
     if (!user || !pass) throw new Error('Set BO_USERNAME and BO_PASSWORD in .env');
-    await this.page.goto(`${BO_URL}/login/`);
-    await this.page.getByPlaceholder('ชื่อผู้ใช้').fill(user);
-    await this.page.getByPlaceholder('รหัสผ่าน').fill(pass);
-    await this.page.getByRole('button', { name: 'เข้าสู่ระบบ' }).click();
-    await this.page.waitForURL((u) => !u.pathname.startsWith('/login'), { timeout: 30000 });
+    // The BO is sometimes slow to answer (the home page has been seen after more than 30 s): wait
+    // for the signed-in page rather than only for the address to change, and try once more.
+    const signedIn = this.page.getByRole('button', { name: 'ออกจากระบบ' }).or(this.page.getByText('ออกจากระบบ')).first();
+    if (boSession) {
+      await this.page.context().addCookies(boSession);
+      await this.page.goto(`${BO_URL}/`, { waitUntil: 'domcontentloaded', timeout: 60000 });
+      if (await signedIn.waitFor({ state: 'visible', timeout: 15000 }).then(() => true, () => false)) return;
+      boSession = undefined; // expired: sign in again below
+    }
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      await this.page.goto(`${BO_URL}/login/`, { timeout: 60000 });
+      await this.page.getByPlaceholder('ชื่อผู้ใช้').fill(user);
+      await this.page.getByPlaceholder('รหัสผ่าน').fill(pass);
+      await this.page.getByRole('button', { name: 'เข้าสู่ระบบ' }).click();
+      const ok = await signedIn.waitFor({ state: 'visible', timeout: 60000 }).then(() => true, () => false);
+      if (ok || !new URL(this.page.url()).pathname.startsWith('/login')) {
+        boSession = await this.page.context().cookies(BO_URL);
+        return;
+      }
+    }
+    throw new Error('BO: เข้าสู่ระบบไม่สำเร็จหลังลอง 2 ครั้ง (หน้ายังอยู่ที่ /login)');
   }
 
   /**

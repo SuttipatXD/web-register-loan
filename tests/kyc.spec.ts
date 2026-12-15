@@ -13,6 +13,7 @@ import {
   loanApplicantNames,
   personalInfo,
   LoanProduct,
+  GUARANTOR_PHONE,
 } from '../utils/loan/testData';
 import {
   consentMenuCases,
@@ -222,7 +223,7 @@ test.describe(`[${currentLoanGroup}] สมัครสินเชื่อเ�
       dataId: 'สุ่ม',
       scenario: 'A',
       applicant: { idNumber: generateThaiIdNumber(), phone: personalInfo.primaryPhone },
-      guarantor: { idNumber: generateThaiIdNumber(), phone: personalInfo.primaryPhone },
+      guarantor: { idNumber: generateThaiIdNumber(), phone: GUARANTOR_PHONE },
     };
     const loan = dataFor(guaranteeLoanProduct, kase);
     const notes = test.info().annotations;

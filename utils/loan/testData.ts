@@ -23,6 +23,9 @@ export const personalInfo: PersonalInfo = {
   monthlyIncome: "15000",
 };
 
+/** The phone every test's guarantor uses (different from the borrower's, which the forms require). */
+export const GUARANTOR_PHONE = "0845331548";
+
 /**
  * Each loan test applies under its product's name (firstname) with surname "ทดสอบ", so test
  * applications are easy to tell apart on SIT.
@@ -150,7 +153,7 @@ export function getPersonalInfo(product: LoanProduct): PersonalInfo | null {
       firstname: "ผู้ค้ำ",
       surname: "ทดสอบ",
       dateOfBirth: "01/01/2530",
-      primaryPhone: personalInfo.primaryPhone,
+      primaryPhone: GUARANTOR_PHONE,
       ...personalInfo.guarantor,
       idNumber: personalInfo.guarantor?.idNumber || generateThaiIdNumber(),
     },

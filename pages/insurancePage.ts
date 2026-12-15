@@ -32,7 +32,9 @@ export class InsurancePage extends BasePage {
     const consent = frame.getByRole('checkbox');
     await consent.locator('xpath=..').click();
     // Ticking it opens a TQM data-consent document; accepting it completes the tick.
-    await frame.getByRole('button', { name: 'ยินยอม', exact: true }).click();
+    // On some sites (Smart อสม.) the tick sticks without the document popup.
+    const accept = frame.getByRole('button', { name: 'ยินยอม', exact: true });
+    await accept.waitFor({ state: 'visible', timeout: 8000 }).then(() => accept.click(), () => {});
     await expect(consent).toBeChecked();
     await frame.getByRole('button', { name: 'ยืนยันทำประกัน' }).click();
   }

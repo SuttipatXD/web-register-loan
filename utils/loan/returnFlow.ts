@@ -4,7 +4,9 @@ import { BackOfficePage, type KycResults } from '../../pages/backOfficePage';
 import type { ReturnedDoc } from '../../pages/returnedDocumentsPage';
 import type { KycPhotos } from '../../pages/documentUploadPage';
 import { applyForProduct } from './products';
-import { getLoanTestData } from './testData';
+import { applyForOsm, confirmOsmGuarantor } from './osmApplyFlow';
+import { osmGuarantorPhone } from '../../pages/osmApplyPage';
+import { currentLoanGroup, getLoanTestData } from './testData';
 import { guaranteeDefaults, guaranteeLoanProduct } from './kycTestData';
 import { toGuaranteeConfirmer } from './guaranteeFlow';
 import { drawCardForTest, type IdCardHolder } from './idCardImage';
@@ -132,6 +134,14 @@ async function applyOverrides(browser: Browser, data: LoanTestData, withGuaranto
   };
 }
 
+/** Smart อสม.: the application, then the guarantor's confirmation when the guarantor is who gets sent back. */
+async function applyOsm(page: Page, browser: Browser, data: LoanTestData, kycPhotos: Required<KycPhotos>, withGuarantor: boolean) {
+  await applyForOsm(page, { data, kycPhotos });
+  if (withGuarantor) {
+    await confirmOsmGuarantor(page, data, await drawApplicantCard(browser, cardHolderOf(data, 'guarantor'), 'ผู้ค้ำ'));
+  }
+}
+
 // ---------------------------------------------------------------------------------------------
 // Contracts sent back by CP
 // ---------------------------------------------------------------------------------------------
@@ -150,7 +160,8 @@ export async function createReturnedContract(
   /** Photos uploaded at application time (what the system keeps on file); only `selfie` is used. */
   photos?: KycPhotos,
 ): Promise<ReturnedContract | null> {
-  const product = who === 'guarantor' ? guaranteeLoanProduct : 'carTitleLoan';
+  const isOsm = currentLoanGroup === 'osm';
+  const product = isOsm ? 'happyTavikoon' : who === 'guarantor' ? guaranteeLoanProduct : 'carTitleLoan';
   const newApplicant = (): LoanTestData => {
     const data = getLoanTestData(product)!;
     if (who === 'guarantor') nameGuarantorForOcr(data);
@@ -162,8 +173,12 @@ export async function createReturnedContract(
   const browser = requireBrowser(page, 'createReturnedContract');
   page.setDefaultTimeout(STEP_TIMEOUT_MS);
 
-  const apply = async (d: LoanTestData) =>
-    applyForProduct(page, product, d, (await applyOverrides(browser, d, who === 'guarantor', photos?.selfie)) as never);
+  const apply = async (d: LoanTestData) => {
+    const overrides = await applyOverrides(browser, d, who === 'guarantor', photos?.selfie);
+    // The Smart อสม. site has its own pages; the rest of the journey and its results are the same.
+    if (isOsm) return applyOsm(page, browser, d, overrides.kycPhotos, who === 'guarantor');
+    return applyForProduct(page, product, d, overrides as never);
+  };
   await test.step('สมัครสัญญาใหม่', async () => {
     try {
       await apply(data!);
@@ -177,7 +192,9 @@ export async function createReturnedContract(
   });
 
   const person = who === 'guarantor' ? data.personalInfo.guarantor! : data.personalInfo;
-  const applicant = { phone: person.primaryPhone, idNumber: person.idNumber };
+  // Smart อสม. makes the guarantor's phone differ from the borrower's, so that is the number it holds.
+  const phone = isOsm && who === 'guarantor' ? osmGuarantorPhone(data) : person.primaryPhone;
+  const applicant = { phone, idNumber: person.idNumber };
 
   const contractNo = await test.step('ตีกลับใน BO', async () => {
     const bo = new BackOfficePage(page);
@@ -201,14 +218,17 @@ export async function createReturnedPair(
   borrowerDocs: ReturnedDoc[],
   guarantorDocs: ReturnedDoc[],
 ): Promise<ReturnedPair | null> {
-  const data = getLoanTestData(guaranteeLoanProduct);
+  const data = getLoanTestData(currentLoanGroup === 'osm' ? 'happyTavikoon' : guaranteeLoanProduct);
   if (!data || !canReturnInBackOffice()) return null;
   nameGuarantorForOcr(data);
 
   const browser = requireBrowser(page, 'createReturnedPair');
   page.setDefaultTimeout(STEP_TIMEOUT_MS);
-  await test.step('สมัครสัญญาใหม่ (มีผู้ค้ำ)', async () =>
-    applyForProduct(page, guaranteeLoanProduct, data, (await applyOverrides(browser, data, true)) as never));
+  await test.step('สมัครสัญญาใหม่ (มีผู้ค้ำ)', async () => {
+    const overrides = await applyOverrides(browser, data, true);
+    if (currentLoanGroup === 'osm') return applyOsm(page, browser, data, overrides.kycPhotos, true);
+    return applyForProduct(page, guaranteeLoanProduct, data, overrides as never);
+  });
 
   const borrower = data.personalInfo;
   const guarantor = borrower.guarantor!;
@@ -227,7 +247,7 @@ export async function createReturnedPair(
       idCardFile: await drawApplicantCard(browser, cardHolderOf(data, 'borrower'), 'ผู้กู้-ใหม่'),
     },
     guarantor: {
-      phone: guarantor.primaryPhone,
+      phone: currentLoanGroup === 'osm' ? osmGuarantorPhone(data) : guarantor.primaryPhone,
       idNumber: guarantor.idNumber,
       contractNo: guarantorNo,
       idCardFile: await drawApplicantCard(browser, cardHolderOf(data, 'guarantor'), 'ผู้ค้ำ-ใหม่'),

@@ -1,6 +1,7 @@
-import { Locator, Page } from '@playwright/test';
+import { Locator, Page, test } from '@playwright/test';
 import { BasePage } from './basePage';
-import { SIT_OTP } from '../utils/constants';
+import * as path from 'path';
+import { IMAGES_DIR, SIT_OTP } from '../utils/constants';
 import { currentLoanGroup } from '../utils/loan/testData';
 
 /** The two documents CP can send back (ตีกลับ) for re-upload. */
@@ -11,9 +12,13 @@ export type ReturnedDoc = 'idCard' | 'face';
  * Anchored at the start so the hint lines under each heading ("กรุณาถ่ายรูปตนเอง...") don't match.
  */
 const HEADINGS: Record<ReturnedDoc, RegExp> = {
-  idCard: /^\s*ถ่ายรูปบัตรประชาชน/,
+  // Smart อสม. titles the same slot just "บัตรประชาชน" (its hint line starts "ถ่ายรูปจาก…", so no clash).
+  idCard: /^\s*(ถ่ายรูป)?บัตรประชาชน/,
   face: /^\s*ถ่ายรูปตนเอง/,
 };
+
+/** Headings of the extra documents some sites ask for besides the ID card and the face. */
+const EXTRA_DOCUMENTS = /รูปหน้าสมุดบัญชี|รายการบัญชีธนาคาร/;
 
 /**
  * Customer portal, "แนบเอกสารเพิ่มเติม" (/portal/<group>/attach-document), reached after login with
@@ -31,10 +36,18 @@ export class ReturnedDocumentsPage extends BasePage {
     super(page);
     this.fileInputs = page.locator('input[type="file"]');
     // Scoped to <main>: popups have their own "ตกลง" button.
-    this.confirmButton = page.getByRole('main').getByRole('button', { name: 'ตกลง', exact: true });
+    // (Smart อสม.'s page has no <main>, and its popups are not shown at the same time as the button.)
+    this.confirmButton =
+      currentLoanGroup === 'osm'
+        ? page.getByRole('button', { name: 'ตกลง', exact: true })
+        : page.getByRole('main').getByRole('button', { name: 'ตกลง', exact: true });
   }
 
   private portalUrl(path: string): string {
+    // Smart อสม. has its own menu entry "แนบเอกสารเพิ่มเติม" (same phone + ID + OTP login).
+    if (currentLoanGroup === 'osm') {
+      return `${new URL(process.env.OSM_URL || 'https://smartosm-sit.boontermeasycash.com:8443').origin}/services/online/login${path}?referer=web`;
+    }
     return `${new URL(this.baseURL).origin}/portal/${currentLoanGroup}${path}`;
   }
 
@@ -45,20 +58,32 @@ export class ReturnedDocumentsPage extends BasePage {
     await this.page.getByRole('textbox', { name: 'หมายเลขบัตรประชาชน' }).fill(idNumber);
     await this.page.getByRole('button', { name: 'ต่อไป' }).click();
 
+    // Smart อสม.: its OTP page is a page of its own; until it opens, the first textbox is still the phone field.
+    if (currentLoanGroup === 'osm') await this.page.waitForURL(/verifly-otp/, { timeout: 60_000 });
+
     // One box per digit; typing into the first moves on to the next by itself.
-    const firstDigit = this.page.getByRole('textbox', { name: 'รหัส OTP หลักที่ 1' });
+    // (Smart อสม.'s boxes have no label, and the first textbox on that page is the first digit.)
+    const firstDigit = this.page
+      .getByRole('textbox', { name: 'รหัส OTP หลักที่ 1' })
+      .or(currentLoanGroup === 'osm' ? this.page.getByRole('textbox').first() : this.page.getByRole('textbox', { name: 'รหัส OTP หลักที่ 1' }))
+      .first();
     await firstDigit.waitFor({ state: 'visible', timeout: 30_000 });
     await firstDigit.click();
     await firstDigit.pressSequentially(SIT_OTP);
     await this.page.getByRole('button', { name: 'ยืนยัน', exact: true }).click();
-    await this.page.waitForURL(/\/attach-document(\?.*)?$/, { timeout: 30_000 });
+    await this.page.waitForURL(/\/attach-document/, { timeout: 30_000, waitUntil: 'commit' });
   }
 
   /** Opens the contract with this number (เลขที่สัญญา) from the list, to see what it asks for. */
   async openContract(contractNo: string): Promise<void> {
-    await this.page.locator(`a[href$="c_code=${contractNo}"]`).click();
+    await this.page.locator(`a[href*="c_code=${contractNo}"]`).click();
     await this.page.waitForURL(/\/attach-document\/detail/, { timeout: 30_000 });
-    await this.page.getByText('เอกสารสำคัญในการสมัครสินเชื่อ').waitFor({ state: 'visible', timeout: 30_000 });
+    // Smart อสม. titles this page "แนบเอกสารเพิ่มเติม" instead.
+    await this.page
+      .getByText('เอกสารสำคัญในการสมัครสินเชื่อ')
+      .or(this.page.getByRole('heading', { name: 'แนบเอกสารเพิ่มเติม', level: 5 }))
+      .first()
+      .waitFor({ state: 'visible', timeout: 30_000 });
     await this.fileInputs.first().waitFor({ state: 'attached', timeout: 15_000 });
   }
 
@@ -110,8 +135,15 @@ export class ReturnedDocumentsPage extends BasePage {
     if (waitMs) await dialog.waitFor({ state: 'visible', timeout: waitMs }).catch(() => {});
     if (!(await dialog.isVisible())) return undefined;
     const text = (await dialog.innerText()).replace(/\s+/g, ' ').trim();
-    await dialog.getByRole('button', { name: 'ตกลง' }).click();
+    // The popup can close by itself before it is pressed: give the press a short limit, not the whole test.
+    await dialog.getByRole('button', { name: 'ตกลง' }).click({ timeout: 5000 }).catch(() => {});
     await dialog.waitFor({ state: 'hidden', timeout: 5000 }).catch(() => {});
+    // Smart อสม. also confirms a good photo in a popup ("ตรวจสอบข้อมูลสำเร็จ กรุณาทำรายการต่อ"); that is
+    // not a warning, so it is noted in the report and treated like no popup.
+    if (/ตรวจสอบข้อมูลสำเร็จ/.test(text)) {
+      test.info().annotations.push({ type: 'ข้อความหลังแนบ (สำเร็จ)', description: text });
+      return undefined;
+    }
     return text;
   }
 
@@ -136,11 +168,31 @@ export class ReturnedDocumentsPage extends BasePage {
       await this.login(phone, idNumber);
       await this.page.waitForLoadState('networkidle');
     }
-    return (await this.page.locator(`a[href$="c_code=${contractNo}"]`).count()) > 0;
+    return (await this.page.locator(`a[href*="c_code=${contractNo}"]`).count()) > 0;
+  }
+
+  /**
+   * Smart อสม. also asks for the BAAC passbook and the 3-month bank statement on this page; they
+   * are attached with the same sample image the application's extra documents use. Nothing happens
+   * on pages that do not ask for them. Returns how many were attached.
+   */
+  async attachExtraDocuments(): Promise<number> {
+    const asked = this.page.getByText(EXTRA_DOCUMENTS);
+    let attached = 0;
+    for (let i = 0; i < (await asked.count()); i++) {
+      const input = asked.nth(i).locator('xpath=following::input[@type="file"][1]');
+      if (!(await input.count())) continue;
+      await input.setInputFiles(path.join(IMAGES_DIR, 'other.png'));
+      await this.page.waitForLoadState('networkidle');
+      await this.page.waitForTimeout(1000);
+      attached++;
+    }
+    return attached;
   }
 
   /** Presses "ตกลง" and reports whether the app moved on from the document page. */
   async submitAndExpectLeft(): Promise<boolean> {
+    await this.attachExtraDocuments();
     const startUrl = this.page.url();
     await this.confirmButton.click();
     return this.leftUrl(startUrl, 30_000);

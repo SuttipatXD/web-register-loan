@@ -1,7 +1,7 @@
 import * as fs from "fs";
 import * as path from "path";
 import { KycPhotos } from "../../pages/documentUploadPage";
-import { currentLoanGroup, LoanProduct, personalInfo } from "./testData";
+import { currentLoanGroup, GUARANTOR_PHONE, LoanProduct, personalInfo } from "./testData";
 import { generateThaiIdNumber } from "./generateThaiId";
 import { IMAGES_DIR, SIT_OTP } from "../constants";
 
@@ -251,7 +251,7 @@ export const consentMenuCases: KycCase[] = SCENARIO_ORDER.map((scenario, i) => (
   dataId: "สมัครสินเชื่อใหม่ก่อน",
   scenario,
   applicant: { idNumber: generateThaiIdNumber(), phone: personalInfo.primaryPhone },
-  guarantor: { idNumber: generateThaiIdNumber(), phone: personalInfo.primaryPhone },
+  guarantor: { idNumber: generateThaiIdNumber(), phone: GUARANTOR_PHONE },
 }));
 
 /**
@@ -268,9 +268,9 @@ const sheetDataByGroup: Record<string, KycProductGroup[]> = {};
  * and the default test phone. The ID-card photo is drawn from that number, so OCR still matches.
  */
 function withGeneratedPeople(groups: KycProductGroup[]): KycProductGroup[] {
-  const person = (): KycPerson => ({
+  const person = (phone = personalInfo.primaryPhone): KycPerson => ({
     idNumber: generateThaiIdNumber(),
-    phone: personalInfo.primaryPhone,
+    phone,
   });
   return groups.map((g) => ({
     ...g,
@@ -278,7 +278,7 @@ function withGeneratedPeople(groups: KycProductGroup[]): KycProductGroup[] {
       ...c,
       dataId: "สุ่ม",
       applicant: person(),
-      guarantor: c.guarantor ? person() : undefined,
+      guarantor: c.guarantor ? person(GUARANTOR_PHONE) : undefined,
     })),
   }));
 }
