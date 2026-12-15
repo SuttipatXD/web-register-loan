@@ -20,9 +20,8 @@ const HEADINGS: Record<ReturnedDoc, RegExp> = {
  * phone + ID number + OTP. The application is returned by hand in the back office beforehand;
  * this page only logs in, opens that contract and drives what the page asks for.
  *
- * Verified live: login, the contract list, the document headings and the two file inputs.
- * NOT yet verified (uploads would change the test application): what the page shows after a
- * photo is attached, and what happens on "ตกลง".
+ * Verified live on SIT: login, the contract list, the document headings, the file inputs, the
+ * popups after an attach (blurry card, face that does not match the card) and "ตกลง".
  */
 export class ReturnedDocumentsPage extends BasePage {
   readonly fileInputs: Locator;
@@ -80,39 +79,53 @@ export class ReturnedDocumentsPage extends BasePage {
     return this.fileInputs.count();
   }
 
-  /** Attaches `file` to the slot of `kind`; returns the text of any popup the app showed. */
-  async attach(kind: ReturnedDoc, file: string, popupWaitMs = kind === 'face' ? 6000 : 0): Promise<{ popup?: string }> {
-    // Verified live: once a photo is accepted its file input is removed (a "ลบรูปภาพ" button
-    // replaces it), so inputs can't be picked by position — take the one right after the heading.
+  /**
+   * The file input of `kind`'s slot. Verified live: once a photo is accepted its file input is
+   * removed (a "ลบรูปภาพ" button replaces it), so inputs can't be picked by position — take the
+   * one right after the heading.
+   */
+  private async freeSlot(kind: ReturnedDoc): Promise<Locator> {
+    const used = `ช่องแนบ "${kind}" ใช้ไปแล้ว (มีรูปอยู่แล้ว)`;
     const heading = this.page.getByText(HEADINGS[kind]).first();
     if (!(await heading.isVisible())) throw new Error(`หน้านี้ไม่มีช่องแนบ "${kind}"`);
     const input = heading.locator("xpath=following::input[@type='file'][1]");
-    if (!(await input.count())) throw new Error(`ช่องแนบ "${kind}" ใช้ไปแล้ว (มีรูปอยู่แล้ว)`);
+    if (!(await input.count())) throw new Error(used);
     if (kind === 'idCard') {
       // With the ID card already attached, "the next input" would be the face slot's.
       const face = this.page.getByText(HEADINGS.face).first();
       if (await face.isVisible()) {
         const ownsInput = await input.evaluate(
           (el, faceEl) => !!(el.compareDocumentPosition(faceEl as Node) & Node.DOCUMENT_POSITION_FOLLOWING),
-          await face.elementHandle()
+          await face.elementHandle(),
         );
-        if (!ownsInput) throw new Error('ช่องแนบ "idCard" ใช้ไปแล้ว (มีรูปอยู่แล้ว)');
+        if (!ownsInput) throw new Error(used);
       }
     }
+    return input;
+  }
+
+  /** Reads and dismisses the popup the app showed, if any. */
+  private async takePopup(waitMs: number): Promise<string | undefined> {
+    const dialog = this.page.getByRole('dialog').last();
+    if (waitMs) await dialog.waitFor({ state: 'visible', timeout: waitMs }).catch(() => {});
+    if (!(await dialog.isVisible())) return undefined;
+    const text = (await dialog.innerText()).replace(/\s+/g, ' ').trim();
+    await dialog.getByRole('button', { name: 'ตกลง' }).click();
+    await dialog.waitFor({ state: 'hidden', timeout: 5000 }).catch(() => {});
+    return text;
+  }
+
+  /**
+   * Attaches `file` to the slot of `kind`; returns the text of any popup the app showed. The face
+   * check (against the ID card) answers a few seconds after the upload, so a face attach waits
+   * longer for its popup by default.
+   */
+  async attach(kind: ReturnedDoc, file: string, popupWaitMs = kind === 'face' ? 6000 : 0): Promise<{ popup?: string }> {
+    const input = await this.freeSlot(kind);
     await input.setInputFiles(file);
     await this.page.waitForLoadState('networkidle');
     await this.page.waitForTimeout(1500);
-
-    // The face check (against the ID card) answers a few seconds later than the upload itself.
-    const dialog = this.page.getByRole('dialog').last();
-    let popup: string | undefined;
-    if (popupWaitMs) await dialog.waitFor({ state: 'visible', timeout: popupWaitMs }).catch(() => {});
-    if (await dialog.isVisible()) {
-      popup = (await dialog.innerText()).replace(/\s+/g, ' ').trim();
-      await dialog.getByRole('button', { name: 'ตกลง' }).click();
-      await dialog.waitFor({ state: 'hidden', timeout: 5000 }).catch(() => {});
-    }
-    return { popup };
+    return { popup: await this.takePopup(popupWaitMs) };
   }
 
   /** Opens the contract list again; logs in only when the session has ended. */

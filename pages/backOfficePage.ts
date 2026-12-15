@@ -14,6 +14,14 @@ const RADIO_NAME: Record<ReturnedDoc, string> = {
 // Reason group in the "ขอรูปใหม่" panel.
 const REASON_TYPE: Record<ReturnedDoc, string> = { idCard: 'CARD', face: 'SELFIE' };
 
+/** What the BO's automatic checks said: at application time and in the latest round. */
+export interface KycResults {
+  ocr: string;
+  ocrAtApply: string;
+  faceCompare: string;
+  faceCompareAtApply: string;
+}
+
 /**
  * Back office (SIT) — sends a contract's photos back to the customer ("ตีกลับ").
  * Flow: risk/loan_kyc_list → search → open review → mark photo(s) "ไม่ผ่าน" →
@@ -94,30 +102,38 @@ export class BackOfficePage extends BasePage {
 
   /**
    * Reads the automatic check results shown on the review page: OCR Check and Face Compare.
-   * Each has "ตอนสมัคร" (the first application) and "รอบล่าสุด" (after the re-upload); the latest
-   * round wins when there is one. Values look like "Pass", "Not Pass" or "–" (no result), with the
-   * score / reason after them.
+   * Each has "ตอนสมัคร" (the first application) and "รอบล่าสุด" (after the re-upload); `ocr` and
+   * `faceCompare` are the latest round when there is one. Values look like "Pass", "Not Pass" or
+   * "–" (no result), with the score / reason after them.
    */
-  async readKycResults(): Promise<{ ocr: string; ocrAtApply: string; faceCompare: string; faceCompareAtApply: string }> {
+  async readKycResults(): Promise<KycResults> {
     const text = (await this.page.locator('body').innerText()).replace(/[ \t]+/g, ' ');
-    const between = (from: string, to: string): string => {
+    const section = (from: string, to: string): string => {
       const i = text.indexOf(from);
       const j = text.indexOf(to, i + from.length);
       return i < 0 ? '' : text.slice(i, j < 0 ? i + 600 : j);
     };
-    const latest = (section: string): string => {
-      const m = section.match(/รอบล่าสุด:\s*\n?\s*([^\n]+)(?:\n\s*([^\n]+))?/) ?? section.match(/ตอนสมัคร:\s*\n?\s*([^\n]+)(?:\n\s*([^\n]+))?/);
-      return m ? [m[1], m[2]].filter(Boolean).join(' ').trim() : '(ไม่พบผล)';
+    /** The first `count` lines after "<label>:" in a section, or undefined when the label is missing. */
+    const linesAfter = (sectionText: string, label: string, count: number): string[] | undefined => {
+      const rest = Array.from({ length: count - 1 }, () => '(?:\\n\\s*([^\\n]+))?').join('');
+      const m = sectionText.match(new RegExp(`${label}:\\s*\\n?\\s*([^\\n]+)${rest}`));
+      return m ? m.slice(1, count + 1).filter(Boolean) : undefined;
     };
-    const faceSection = between('Face Compare', 'ตรวจบัตรประชาชน (AI)');
-    const first = faceSection.match(/ตอนสมัคร:\s*\n?\s*([^\n]+)/);
-    const ocrSection = between('OCR Check', 'Liveness');
-    const ocrFirst = ocrSection.match(/ตอนสมัคร:\s*\n?\s*([^\n]+)(?:\n\s*([^\n]+))?(?:\n\s*([^\n]+))?/);
+    const NOT_FOUND = '(ไม่พบผล)';
+    const latest = (sectionText: string): string =>
+      (linesAfter(sectionText, 'รอบล่าสุด', 2) ?? linesAfter(sectionText, 'ตอนสมัคร', 2))?.join(' ').trim() ?? NOT_FOUND;
+
+    const ocr = section('OCR Check', 'Liveness');
+    const face = section('Face Compare', 'ตรวจบัตรประชาชน (AI)');
     return {
-      ocrAtApply: ocrFirst ? [ocrFirst[1], ocrFirst[2], ocrFirst[3]].filter((x) => x && !/^ตรวจเมื่อ/.test(x)).join(' ').trim() : '(ไม่พบผล)',
-      ocr: latest(ocrSection),
-      faceCompare: latest(faceSection),
-      faceCompareAtApply: first ? first[1].trim() : '(ไม่พบผล)',
+      ocr: latest(ocr),
+      ocrAtApply:
+        linesAfter(ocr, 'ตอนสมัคร', 3)
+          ?.filter((line) => !/^ตรวจเมื่อ/.test(line))
+          .join(' ')
+          .trim() ?? NOT_FOUND,
+      faceCompare: latest(face),
+      faceCompareAtApply: linesAfter(face, 'ตอนสมัคร', 1)?.[0].trim() ?? NOT_FOUND,
     };
   }
 
