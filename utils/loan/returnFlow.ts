@@ -187,6 +187,9 @@ export async function createReturnedContract(
       // retry the application once with a fresh applicant (a fresh ID, as SIT takes one per ID).
       test.info().annotations.push({ type: 'สมัครซ้ำ', description: String(e).split('\n')[0].slice(0, 160) });
       data = newApplicant();
+      // Smart อสม. keeps the half-done application in the browser session and opens its second page
+      // again (seen 16/12/2026: the retry found the details form, not the first page). Start clean.
+      if (isOsm) await page.context().clearCookies();
       await apply(data);
     }
   });

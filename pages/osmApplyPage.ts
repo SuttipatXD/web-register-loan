@@ -163,7 +163,7 @@ export class OsmApplyPage extends BasePage {
     await this.page.waitForURL(/\/installment\/condition/, ready);
     await this.page.getByText('ยอมรับ เงื่อนไขและข้อตกลง').click();
     await this.next().click();
-    await this.page.waitForURL(/register-installmentSukjai/);
+    await this.page.waitForURL(/register-installmentSukjai/, { waitUntil: 'domcontentloaded' });
   }
 
   /** Part 1: income, borrower, guarantor (required for ทวีคูณ). Ends at the PDPA consent page. */
@@ -196,13 +196,13 @@ export class OsmApplyPage extends BasePage {
     // "เพื่อการสมัครที่สมบูรณ์ กรุณาแจ้งผู้ค้ำประกัน…"
     await succeeds(this.page.getByRole('button', { name: 'รับทราบ' }).waitFor({ state: 'visible', timeout: 15_000 }));
     await this.dismissNotice();
-    await this.page.waitForURL(/\/loan\/consent/, { timeout: 60_000 });
+    await this.page.waitForURL(/\/loan\/consent/, { timeout: 60_000, waitUntil: 'domcontentloaded' });
   }
 
 
   async acceptConsent(): Promise<void> {
     await new DataConsentPage(this.page).acceptAllAndContinue();
-    await this.page.waitForURL(/register-installmentSukjai.*part=prefill/, { timeout: 60_000 });
+    await this.page.waitForURL(/register-installmentSukjai.*part=prefill/, { timeout: 60_000, waitUntil: 'domcontentloaded' });
   }
 
   /** Part 2: address, work, income, bank, referrals, contact and consents. */
@@ -316,7 +316,7 @@ export class OsmApplyPage extends BasePage {
       if (await succeeds(ok.waitFor({ state: 'visible', timeout: 3_000 }))) await ok.click();
       await this.page.waitForTimeout(500);
     }
-    await this.page.waitForURL(/attach-document/, { timeout: 15_000 });
+    await this.page.waitForURL(/attach-document/, { timeout: 15_000, waitUntil: 'domcontentloaded' });
   }
 
   /** ID card + selfie (the passbook is optional), then "ถัดไป" once the checks pass. */

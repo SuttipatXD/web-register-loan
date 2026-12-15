@@ -52,14 +52,26 @@ export class ReturnedDocumentsPage extends BasePage {
   }
 
   /** Logs in with phone + ID number and the SIT mock OTP; lands on the contract list. */
+  /** Opens the portal; once more if a page still navigating cancels it, and without waiting for every image. */
+  private async openPortal(): Promise<void> {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        await this.page.goto(this.portalUrl('/attach-document'), { waitUntil: 'domcontentloaded' });
+        return;
+      } catch (e) {
+        if (attempt >= 2 || !/ERR_ABORTED|Timeout/.test(String(e))) throw e;
+      }
+    }
+  }
+
   async login(phone: string, idNumber: string): Promise<void> {
-    await this.page.goto(this.portalUrl('/attach-document'));
+    await this.openPortal();
     await this.page.getByRole('textbox', { name: 'หมายเลขโทรศัพท์' }).fill(phone);
     await this.page.getByRole('textbox', { name: 'หมายเลขบัตรประชาชน' }).fill(idNumber);
     await this.page.getByRole('button', { name: 'ต่อไป' }).click();
 
     // Smart อสม.: its OTP page is a page of its own; until it opens, the first textbox is still the phone field.
-    if (currentLoanGroup === 'osm') await this.page.waitForURL(/verifly-otp/, { timeout: 60_000 });
+    if (currentLoanGroup === 'osm') await this.page.waitForURL(/verifly-otp/, { timeout: 60_000, waitUntil: 'domcontentloaded' });
 
     // One box per digit; typing into the first moves on to the next by itself.
     // (Smart อสม.'s boxes have no label, and the first textbox on that page is the first digit.)
@@ -154,15 +166,29 @@ export class ReturnedDocumentsPage extends BasePage {
    */
   async attach(kind: ReturnedDoc, file: string, popupWaitMs = kind === 'face' ? 6000 : 0): Promise<{ popup?: string }> {
     const input = await this.freeSlot(kind);
+    // The page checks the photo (OCR / face compare) with a request and shows its popup when that
+    // answers. waitForLoadState('networkidle') returns at once on a page that already loaded, so it
+    // never waited for that check; wait for the check's own answer instead.
+    const checked = this.page
+      .waitForResponse(
+        (r) => ['xhr', 'fetch'].includes(r.request().resourceType()) && /ocr|face|compare|kyc|check|verify|upload/i.test(new URL(r.url()).pathname),
+        { timeout: 30_000 },
+      )
+      .then(() => true, () => false);
     await input.setInputFiles(file);
-    await this.page.waitForLoadState('networkidle');
+    if (await checked) {
+      // A chained check (upload → OCR → face) may still be running: let it finish before reading.
+      await this.page.waitForResponse(() => true, { timeout: 1500 }).catch(() => {});
+      return { popup: await this.takePopup(kind === 'face' ? 4000 : 2000) };
+    }
+    // No check request seen (another site's page): the old fixed waits.
     await this.page.waitForTimeout(1500);
     return { popup: await this.takePopup(popupWaitMs) };
   }
 
   /** Opens the contract list again; logs in only when the session has ended. */
   async hasContract(phone: string, idNumber: string, contractNo: string): Promise<boolean> {
-    await this.page.goto(this.portalUrl('/attach-document'));
+    await this.openPortal();
     await this.page.waitForLoadState('networkidle');
     if (await this.page.getByRole('textbox', { name: 'หมายเลขโทรศัพท์' }).isVisible()) {
       await this.login(phone, idNumber);

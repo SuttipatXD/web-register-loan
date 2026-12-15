@@ -18,24 +18,24 @@ export class OsmGuarantorPage extends OsmApplyPage {
 
   /** Phone + ID → OTP → the list of contracts waiting for this guarantor. */
   async login(guarantor: GuarantorInfo, phone: string): Promise<void> {
-    await this.page.goto(`${this.origin}/services/loan-guarantee/verify-account`);
+    await this.page.goto(`${this.origin}/services/loan-guarantee/verify-account`, { waitUntil: 'domcontentloaded' });
     await this.typeInto('mobile_phone', phone);
     await this.typeInto('cusid_number', guarantor.idNumber);
     await this.page.locator('#verify-continue').click();
-    await this.page.waitForURL(/loan-guarantee\/verify-otp/, { timeout: 30_000 });
+    await this.page.waitForURL(/loan-guarantee\/verify-otp/, { timeout: 30_000, waitUntil: 'domcontentloaded' });
     // One box per digit; the page moves on by itself on each key press (typing it in one go
     // lands every digit in the first box).
     await this.page.locator('#first').click();
     for (const digit of SIT_OTP) await this.page.keyboard.press(digit);
     await this.page.locator('#confirmOTP').click();
-    await this.page.waitForURL(/loan-guarantee\/lists/, { timeout: 30_000 });
+    await this.page.waitForURL(/loan-guarantee\/lists/, { timeout: 30_000, waitUntil: 'domcontentloaded' });
   }
 
   /** The contract list names each contract by number; opens this one's guarantor form. */
   async openContract(): Promise<string> {
     const contractNo = (await this.page.locator('body').innerText()).match(/เลขที่สัญญา\s*(\d+)/)?.[1] ?? '';
     await this.page.getByRole('link', { name: 'กรอกข้อมูลผู้ค้ำประกัน' }).first().click();
-    await this.page.waitForURL(/register-guarantor/, { timeout: 30_000 });
+    await this.page.waitForURL(/register-guarantor/, { timeout: 30_000, waitUntil: 'domcontentloaded' });
     return contractNo;
   }
 
@@ -51,12 +51,12 @@ export class OsmGuarantorPage extends OsmApplyPage {
       cusIncomePerMonth: p.monthlyIncome,
     });
     await this.page.locator('#btn-check-dopa').dispatchEvent('click');
-    await this.page.waitForURL(/\/loan\/consent/, { timeout: 60_000 });
+    await this.page.waitForURL(/\/loan\/consent/, { timeout: 60_000, waitUntil: 'domcontentloaded' });
   }
 
   async acceptConsent(): Promise<void> {
     await new DataConsentPage(this.page).acceptAllAndContinue();
-    await this.page.waitForURL(/register-guarantor.*part=prefill/, { timeout: 60_000 });
+    await this.page.waitForURL(/register-guarantor.*part=prefill/, { timeout: 60_000, waitUntil: 'domcontentloaded' });
   }
 
   /**
@@ -65,7 +65,7 @@ export class OsmGuarantorPage extends OsmApplyPage {
    */
   async confirmToEnd(): Promise<string> {
     const otp = this.page.getByRole('textbox', { name: 'ใส่รหัส OTP' });
-    await this.page.waitForURL(/loan-guarantee\/preview/, { timeout: 60_000 });
+    await this.page.waitForURL(/loan-guarantee\/preview/, { timeout: 60_000, waitUntil: 'domcontentloaded' });
     const done = this.page.getByText(/บันทึก\s*ข้อมูลผู้ค้ำประกัน\s*สำเร็จ/).first();
     for (let step = 0; step < 6; step++) {
       if (await done.isVisible()) break;

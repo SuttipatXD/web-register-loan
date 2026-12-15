@@ -46,11 +46,15 @@ export class OtpPage extends BasePage {
     };
     this.page.on('response', record);
     try {
-      for (let attempt = 1; attempt <= 3; attempt++) {
+      // Seen on every application (15/12/2026): the first code typed does not turn the button on,
+      // the second does, and the server then answers "ยืนยัน OTP สำเร็จ". So a short check per try
+      // (2 s, not 5 s) and up to 4 tries, with the box focused first like a tap would.
+      for (let attempt = 1; attempt <= 4; attempt++) {
         if (!(await input.isVisible())) return; // an earlier click went through, just slowly
+        await input.click();
         await input.fill('');
         await input.pressSequentially(code);
-        const enabled = await expect(button).toBeEnabled({ timeout: 5000 }).then(() => true, () => false);
+        const enabled = await expect(button).toBeEnabled({ timeout: 2000 }).then(() => true, () => false);
         if (!enabled) {
           answers.push(`ครั้งที่ ${attempt}: ปุ่มยืนยันไม่เปิด`);
           continue;
@@ -62,7 +66,7 @@ export class OtpPage extends BasePage {
         }
         answers.push(`ครั้งที่ ${attempt}: กดแล้วหน้าไม่ไปต่อ`);
       }
-      throw new Error(`OTP: กรอกรหัสและกดยืนยันแล้ว 3 ครั้ง หน้ายังไม่ไปต่อ | ${answers.join(' || ')}`.slice(0, 1500));
+      throw new Error(`OTP: กรอกรหัสและกดยืนยันแล้ว 4 ครั้ง หน้ายังไม่ไปต่อ | ${answers.join(' || ')}`.slice(0, 1500));
     } finally {
       this.page.off('response', record);
     }

@@ -143,7 +143,19 @@ test.use({ screenshot: { mode: 'on', fullPage: true } });
 // Every case builds its own contract with a fresh applicant, so cases don't depend on each other and
 // can run in parallel workers. Cases that must share one contract are grouped in a describe below.
 // Smart อสม.'s application form is long and a guarantor's case runs a second journey (7 minutes was not enough).
-test.describe.configure({ mode: 'parallel', retries: 0, timeout: currentLoanGroup === 'osm' ? 720_000 : 420_000 });
+// Smart อสม.: one retry, for a SIT hiccup while preparing the contract (the report marks such a case
+// "flaky", apart from cases that passed first time).
+test.describe.configure({ mode: 'parallel', retries: currentLoanGroup === 'osm' ? 1 : 0, timeout: currentLoanGroup === 'osm' ? 720_000 : 420_000 });
+
+// Stop with a clear reason when SIT or the BO is down, instead of every case failing on its own.
+test.beforeAll(async ({ request }) => {
+  const sites = [`${(process.env.BO_URL || 'https://bo-sit.fsmartcapital.co.th:8445').replace(/\/$/, '')}/login/`];
+  if (currentLoanGroup === 'osm') sites.push(process.env.OSM_URL || 'https://smartosm-sit.boontermeasycash.com:8443/services/loan?id=&authorization=&session=');
+  for (const url of sites) {
+    const status = await request.get(url, { timeout: 30_000 }).then((r) => r.status(), (e) => String(e).slice(0, 80));
+    if (typeof status !== 'number' || status >= 500) throw new Error(`ระบบไม่พร้อม: ${new URL(url).host} ตอบ ${status}`);
+  }
+});
 
 
 test.describe(`[${currentLoanGroup}] แนบเอกสารเพิ่มหลังทีม CP ตีกลับ`, () => {

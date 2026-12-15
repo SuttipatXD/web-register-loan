@@ -115,8 +115,12 @@ export class BackOfficePage extends BasePage {
 
     await this.page.locator('#btnSave').click();
     // confirmation popup: sends the "ขอรูปใหม่" SMS to the customer's phone
+    // After the save the BO page reloads itself (~1.5 s later, seen 15/12/2026). Leaving before that
+    // reload lets it cancel the next page the test opens (net::ERR_ABORTED), so wait for it.
+    const reloaded = this.page.waitForEvent('framenavigated', { predicate: (f) => f === this.page.mainFrame(), timeout: 15000 }).catch(() => null);
     await this.page.getByRole('button', { name: 'ส่งคำขอรูปใหม่' }).click();
     await this.page.getByRole('button', { name: 'ส่งคำขอรูปใหม่' }).waitFor({ state: 'hidden', timeout: 30000 });
+    if (await reloaded) await this.page.waitForLoadState('domcontentloaded').catch(() => {});
   }
 
   /**

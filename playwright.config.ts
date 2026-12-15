@@ -24,10 +24,8 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   /* Retry on CI only */
   retries: process.env.CI ? 2 : 0,
-  /* Opt out of parallel tests on CI. Smart อสม. runs one at a time: every case applies with the same
-   * borrower phone and signs in with the same BO user, and running 3 at once made OTP and BO sign-in
-   * stall (15/12/2026). */
-  workers: process.env.CI || process.env.LOAN_GROUP === 'osm' ? 1 : 3,
+  /* Opt out of parallel tests on CI. (SIT's OTP is mocked, so every worker may share one test phone.) */
+  workers: process.env.CI ? 1 : 3,
   /* Reporter to use. See https://playwright.dev/docs/test-reporters */
   // Terminal: one line per test (platform, loan group, test case). Details: the HTML report (npm run report).
   reporter: [['./reporters/conciseReporter.js'], ['html', { open: 'never' }]],
@@ -39,7 +37,8 @@ export default defineConfig({
      * human, which stalls the document-capture step (headless auto-denies). The flow expects
      * the camera to be denied, so deny prompts outright. */
     launchOptions: { args: ['--deny-permission-prompts'] },
-    trace: 'on-first-retry',
+    /* Keep the trace (pages, requests, answers) of every failed test, to see why without guessing. */
+    trace: 'retain-on-failure',
     /* A click or fill that cannot find its target fails after this, with the locator named, instead
      * of hanging until the whole test times out (a popup that closed by itself held cases for 12 min).
      * Steps that really wait longer pass their own timeout. */
