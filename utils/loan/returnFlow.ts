@@ -4,9 +4,9 @@ import { BackOfficePage, type KycResults } from '../../pages/backOfficePage';
 import type { ReturnedDoc } from '../../pages/returnedDocumentsPage';
 import type { KycPhotos } from '../../pages/documentUploadPage';
 import { applyForProduct } from './products';
-import { applyForOsm, confirmOsmGuarantor } from './osmApplyFlow';
+import { applyForOsm, confirmOsmGuarantor, applyForOsmInstallment } from './osmApplyFlow';
 import { osmGuarantorPhone } from '../../pages/osmApplyPage';
-import { currentLoanGroup, getLoanTestData } from './testData';
+import { currentLoanGroup, getLoanTestData, type LoanProduct } from './testData';
 import { guaranteeDefaults, guaranteeLoanProduct } from './kycTestData';
 import { toGuaranteeConfirmer } from './guaranteeFlow';
 import { drawCardForTest, type IdCardHolder } from './idCardImage';
@@ -136,7 +136,8 @@ async function applyOverrides(browser: Browser, data: LoanTestData, withGuaranto
 
 /** Smart อสม.: the application, then the guarantor's confirmation when the guarantor is who gets sent back. */
 async function applyOsm(page: Page, browser: Browser, data: LoanTestData, kycPhotos: Required<KycPhotos>, withGuarantor: boolean) {
-  await applyForOsm(page, { data, kycPhotos });
+  // A test that chose a selfie of its own (a face that is not the card owner) may be warned: try 3 times.
+  await applyForOsm(page, { data, kycPhotos, faceAttempts: kycPhotos.selfie === DEFAULT_SELFIE ? 1 : 3 });
   if (withGuarantor) {
     await confirmOsmGuarantor(page, data, await drawApplicantCard(browser, cardHolderOf(data, 'guarantor'), 'ผู้ค้ำ'));
   }
@@ -159,9 +160,11 @@ export async function createReturnedContract(
   docs: ReturnedDoc[],
   /** Photos uploaded at application time (what the system keeps on file); only `selfie` is used. */
   photos?: KycPhotos,
+  /** Apply with this product instead of the usual one, e.g. a storefront installment loan (borrower only). */
+  loanProduct?: LoanProduct,
 ): Promise<ReturnedContract | null> {
   const isOsm = currentLoanGroup === 'osm';
-  const product = isOsm ? 'happyTavikoon' : who === 'guarantor' ? guaranteeLoanProduct : 'carTitleLoan';
+  const product = isOsm ? 'happyTavikoon' : loanProduct ?? (who === 'guarantor' ? guaranteeLoanProduct : 'carTitleLoan');
   const newApplicant = (): LoanTestData => {
     const data = getLoanTestData(product)!;
     if (who === 'guarantor') nameGuarantorForOcr(data);
@@ -176,6 +179,10 @@ export async function createReturnedContract(
   const apply = async (d: LoanTestData) => {
     const overrides = await applyOverrides(browser, d, who === 'guarantor', photos?.selfie);
     // The Smart อสม. site has its own pages; the rest of the journey and its results are the same.
+    if (isOsm && loanProduct) {
+      const category = loanProduct === 'mobileInstallment' ? 'mobile' : loanProduct === 'mobileTanjai' ? 'tgf' : 'bnpl';
+      return applyForOsmInstallment(page, { data: d, kycPhotos: overrides.kycPhotos, category });
+    }
     if (isOsm) return applyOsm(page, browser, d, overrides.kycPhotos, who === 'guarantor');
     return applyForProduct(page, product, d, overrides as never);
   };

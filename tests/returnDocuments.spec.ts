@@ -6,6 +6,7 @@ import { ReturnedDocumentsPage, type ReturnedDoc } from '../pages/returnedDocume
 import type { KycResults } from '../pages/backOfficePage';
 import { describeCase } from '../utils/describeCase';
 import { IMAGES_DIR } from '../utils/constants';
+import type { LoanProduct } from '../utils/loan/testData';
 import { createReturnedContract, createReturnedPair, readKycResults, type ReturnedContract, type Who } from '../utils/loan/returnFlow';
 import { currentLoanGroup } from '../utils/loan/testData';
 
@@ -58,6 +59,14 @@ const FACE_NONE = 'kyc/no-face.jpeg'; // landscape, nobody in it
 
 const BLUR_WARNING = 'เห็นข้อมูลชัดเจน';
 const MISMATCH_WARNING = 'ไม่ตรงกับภาพบัตรประชาชน';
+/**
+ * The popup for a face that is not the card owner. Smart อสม. words it differently, and when only the
+ * face was sent back it shows its general "unclear photo" message (seen 16/12/2026, accepted by QA).
+ */
+const mismatchWarning = (cardReturned: boolean): string => {
+  if (currentLoanGroup !== 'osm') return MISMATCH_WARNING;
+  return cardReturned ? 'ไม่ตรงกับภาพบนบัตรประชาชน' : 'ภาพถ่ายคู่บัตรประชาชนที่เห็นข้อมูลชัดเจน';
+};
 
 const PREREQUISITE = 'BO_USERNAME / BO_PASSWORD ใน .env และ personalInfo ใน testData (สมัครสัญญาใหม่ให้เองทุกเคส)';
 const NO_POPUP = '(ไม่มีข้อความ)';
@@ -79,13 +88,25 @@ async function openReturned(
   photos?: { idCard?: string; selfie?: string },
   /** Lets cases that run one after another reuse the contract the first of them created. */
   shared?: { contract?: ReturnedContract },
+  /** Apply with another product than the usual one. */
+  product?: LoanProduct,
 ): Promise<ReturnedDocumentsPage> {
-  const created = shared?.contract ?? (await createReturnedContract(page, who, DOCS[kind], photos));
+  const created = shared?.contract ?? (await createReturnedContract(page, who, DOCS[kind], photos, product));
   test.skip(!created, 'ต้องตั้ง personalInfo ใน utils/loan/testData.ts และ BO_USERNAME / BO_PASSWORD ใน .env');
   if (shared) shared.contract = created!;
 
   current = created!;
   const returned = new ReturnedDocumentsPage(page);
+  // Smart อสม. with a selfie of the test's own: the application warned twice about it. Come back as a
+  // customer would, with nothing kept from the application, so the new photos are checked from scratch.
+  if (currentLoanGroup === 'osm' && photos?.selfie) {
+    await returned.openPortal();
+    await page.evaluate(() => {
+      localStorage.clear();
+      sessionStorage.clear();
+    });
+    await page.context().clearCookies();
+  }
   await returned.login(created!.phone, created!.idNumber);
   await returned.openContract(created!.contractNo);
   return returned;
@@ -121,7 +142,13 @@ async function attachLogged(returned: ReturnedDocumentsPage, kind: ReturnedDoc, 
 /** Attaches the same photo three times, notes what each attempt showed and returns the popups. */
 async function attachThrice(returned: ReturnedDocumentsPage, kind: ReturnedDoc, name: string, label = ''): Promise<(string | undefined)[]> {
   const popups: (string | undefined)[] = [];
-  for (let attempt = 1; attempt <= 3; attempt++) popups.push((await attachLogged(returned, kind, name)).popup);
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    // The same photo as a new file each time: picking the very same file again sends nothing to the
+    // server (seen 16/12/2026), while a customer who retakes the photo always gives a new file.
+    const copy = test.info().outputPath(`attempt-${attempt}-${path.basename(name)}`);
+    fs.copyFileSync(image(name), copy);
+    popups.push((await attachLogged(returned, kind, copy)).popup);
+  }
   noteResult(label + popups.map((p, i) => `ครั้งที่ ${i + 1}: ${p ?? NO_POPUP}`).join(' | '));
   return popups;
 }
@@ -134,8 +161,8 @@ function expectWarnedTwiceThenReleased(popups: (string | undefined)[], warning: 
 }
 
 /** A face that is not the card owner: the page itself rejects it and keeps "ตกลง" disabled. */
-async function expectRejectedAsMismatch(returned: ReturnedDocumentsPage, popup: string | undefined): Promise<void> {
-  expect(popup, 'ใบหน้าคนละคนต้องมีข้อความเตือน').toContain(MISMATCH_WARNING);
+async function expectRejectedAsMismatch(returned: ReturnedDocumentsPage, popup: string | undefined, cardReturned: boolean): Promise<void> {
+  expect(popup, 'ใบหน้าคนละคนต้องมีข้อความเตือน').toContain(mismatchWarning(cardReturned));
   await expect(returned.confirmButton).toBeDisabled();
 }
 
@@ -183,7 +210,7 @@ test.describe(`[${currentLoanGroup}] แนบเอกสารเพิ่ม�
           id: c.display,
           rule: `ทีม CP ตีกลับ${LABEL[c.kind]}ของ${whoLabel(c.who)}`,
           steps: 'เข้าเมนูแนบเอกสารเพิ่มเติม login ด้วยเลขบัตร เบอร์โทร และ OTP เลือกสัญญาที่ตีกลับ แล้วดูหัวข้อที่ขอให้แนบ',
-          expected: `เห็นหัวข้อให้แนบเฉพาะ${LABEL[c.kind]} (ถ่ายรูปบัตรประชาชน / ถ่ายรูปตนเอง) ไม่มีเอกสารอื่น`,
+          expected: `เห็นหัวข้อให้แนบเฉพาะ${LABEL[c.kind]} (ถ่ายรูปบัตรประชาชน / ถ่ายรูปตนเอง) ส่วนเอกสารอื่นไม่ตรวจในเคสนี้`,
           prerequisite: PREREQUISITE,
         });
 
@@ -191,7 +218,9 @@ test.describe(`[${currentLoanGroup}] แนบเอกสารเพิ่ม�
 
         const docs = await returned.requestedDocs();
         expect(docs, `หน้าขอเอกสาร: ${docs.join(', ') || '(ไม่เจอหัวข้อ)'}`).toEqual(DOCS[c.kind]);
-        expect(await returned.slotCount(), 'จำนวนช่องแนบ').toBe(DOCS[c.kind].length);
+        // Only the ID card and selfie slots are checked (requestedDocs above). Other documents the page
+        // may also list, such as the bank book and statement on Smart อสม., are not part of this case.
+        expect(await returned.slotCount(), 'จำนวนช่องแนบ').toBeGreaterThanOrEqual(DOCS[c.kind].length);
       });
 
       // ---------- แนบแล้วส่งสำเร็จ ----------
@@ -219,6 +248,35 @@ test.describe(`[${currentLoanGroup}] แนบเอกสารเพิ่ม�
     });
   }
 
+  // ---------- สินเชื่อผ่อนสินค้า: สมัครผ่านหน้าร้าน แล้วขอรูปใหม่เหมือนกัน ----------
+  const storefrontCases = [
+    { id: 'TC_038', product: 'mobileInstallment', name: 'สินเชื่อมือถือ' },
+    { id: 'TC_039', product: 'applianceLoan', name: 'สินเชื่อเครื่องใช้ไฟฟ้า' },
+    { id: 'TC_040', product: 'mobileTanjai', name: 'สินเชื่อมือถือทันใจ' },
+  ] as const;
+
+  for (const c of storefrontCases) {
+    test(`${c.id} ผู้กู้ ${c.name}: ตีกลับบัตรและใบหน้า แนบใหม่แล้วส่งสำเร็จ`, async ({ page }) => {
+      describeCase({
+        id: c.id,
+        rule: `ทีม CP ตีกลับบัตรและใบหน้าของสัญญา${c.name} แนบรูปที่ถูกต้องแล้วต้องส่งต่อได้`,
+        steps: `สมัคร${c.name}จากหน้าร้าน → ขอรูปใหม่ใน BO → login เปิดสัญญาที่ตีกลับ แนบบัตรและใบหน้า → กดตกลง → ดูผลใน BO`,
+        expected: 'ไม่มีข้อความเตือน ระบบไปต่อ ไม่ค้างหน้าแนบเอกสาร',
+        prerequisite: PREREQUISITE,
+        data: `บัตร ${CLEAR_ID_CARD} · ใบหน้า ${FACE_ONE}`,
+      });
+
+      const returned = await openReturned(page, 'borrower', 'both', undefined, undefined, c.product);
+      expect(await returned.requestedDocs()).toEqual(DOCS.both);
+      for (const kind of DOCS.both) {
+        const { popup } = await attachLogged(returned, kind, kind === 'idCard' ? current.idCardFile : FACE_ONE);
+        expect(popup, `แนบ ${kind} แล้วมีข้อความเตือน`).toBeUndefined();
+      }
+      expect(await returned.submitAndExpectLeft(), 'กดตกลงแล้วยังค้างหน้าแนบเอกสาร').toBe(true);
+      await boResults(page);
+    });
+  }
+
   // ---------- เคสเดียว: ดูหัวข้อที่หน้าเว็บขอ แล้วแนบตามนั้น ----------
   test('แนบเอกสารตามหัวข้อที่หน้าเว็บขอ แล้วส่งสำเร็จ (ผู้กู้)', async ({ page }) => {
     describeCase({
@@ -234,8 +292,8 @@ test.describe(`[${currentLoanGroup}] แนบเอกสารเพิ่ม�
     const docs = await returned.requestedDocs();
     test.info().annotations.push({ type: 'หัวข้อที่หน้าขอ', description: docs.join(', ') || '(ไม่เจอหัวข้อ)' });
     expect(docs.length, 'หน้านี้ไม่ได้ขอทั้งบัตรประชาชนและรูปตนเอง').toBeGreaterThan(0);
-    // A slot this script has no photo for (e.g. bank passbook) would block "ตกลง" — fail clearly instead.
-    expect(await returned.slotCount(), 'หน้านี้ขอเอกสารอื่นที่ script ไม่รู้จักด้วย').toBe(docs.length);
+    // Other documents (bank book, statement) may be listed too; only the ID card and selfie are checked.
+    expect(await returned.slotCount(), 'จำนวนช่องแนบ').toBeGreaterThanOrEqual(docs.length);
 
     for (const kind of docs) {
       const { popup } = await returned.attach(kind, correctPhoto(kind));
@@ -285,7 +343,7 @@ test.describe(`[${currentLoanGroup}] แนบเอกสารเพิ่ม�
       const { popup } = await returned.attach('face', image(c.face));
       notePopup(popup);
       if (c.face === FACE_OTHER_PERSON) {
-        await expectRejectedAsMismatch(returned, popup);
+        await expectRejectedAsMismatch(returned, popup, c.card);
         return;
       }
       expect(await returned.submitAndExpectLeft(), 'กดตกลงแล้วยังค้างหน้าแนบเอกสาร').toBe(true);
@@ -408,7 +466,8 @@ test.describe(`[${currentLoanGroup}] แนบเอกสารเพิ่ม�
     const { popup } = await attachLogged(returned, 'idCard', current.idCardFile, 6000);
     notePopup(popup);
     if (popup) {
-      expect(popup).toContain('ไม่ตรงกับภาพ');
+      // Smart อสม. warns with its general "unclear photo" message here too (accepted by QA 16/12/2026).
+      expect(popup).toContain(currentLoanGroup === 'osm' ? mismatchWarning(false) : 'ไม่ตรงกับภาพ');
       await expect(returned.confirmButton).toBeDisabled();
       return;
     }
@@ -467,7 +526,7 @@ test.describe(`[${currentLoanGroup}] แนบเอกสารเพิ่ม�
       const { popup } = await attachLogged(returned, 'face', FACE_OTHER_PERSON);
       notePopup(popup);
       if (popup) {
-        await expectRejectedAsMismatch(returned, popup);
+        await expectRejectedAsMismatch(returned, popup, c.card);
         return;
       }
       expect(await returned.submitAndExpectLeft(), 'ส่งไม่สำเร็จ').toBe(true);
@@ -475,21 +534,32 @@ test.describe(`[${currentLoanGroup}] แนบเอกสารเพิ่ม�
     });
   }
 
-  test('TC_037 ผู้กู้: ตีกลับ 2 อย่าง บัตรอ่านไม่ได้ แล้วใบหน้าไม่ตรง ครั้งที่ 3 ระบบไม่ตรวจแล้ว ส่งผลเป็น N', async ({ page }) => {
+  // Smart อสม. does not check the face once the card was let through unchecked (seen 16/12/2026, QA:
+  // that is how อสม. works). Other groups still compare it, and warn twice.
+  const faceUnchecked = currentLoanGroup === 'osm';
+  test(`TC_037 ผู้กู้: ตีกลับ 2 อย่าง บัตรอ่านไม่ได้ ${faceUnchecked ? 'แล้วแนบใบหน้า ระบบไม่ตรวจ' : 'แล้วใบหน้าไม่ตรง ครั้งที่ 3 ระบบไม่ตรวจแล้ว'} ส่งผลเป็น N`, async ({ page }) => {
     describeCase({
       id: 'TC_037',
-      rule: 'ตีกลับทั้งบัตรและใบหน้า บัตรอ่านไม่ได้ เตือน 2 ครั้ง ครั้งที่ 3 ปล่อย; ใบหน้าที่เทียบกับบัตรนั้นไม่ผ่าน เตือน 2 ครั้ง ครั้งที่ 3 ปล่อย และส่งผลเปรียบเทียบเป็น N',
-      steps: 'login ด้วยผู้กู้ที่ถูกตีกลับบัตรและใบหน้า แนบบัตรเบลอ 3 ครั้ง แนบใบหน้าผู้ชายเจ้าของบัตร 3 ครั้ง แล้วกดตกลง และดูผลใน BO',
-      expected: 'บัตรและใบหน้าเตือนครั้งที่ 1 และ 2 ครั้งที่ 3 ระบบไม่ตรวจ แนบได้ ส่งสำเร็จ และ Face Compare รอบล่าสุดใน BO เป็น Not Pass (N)',
+      rule: faceUnchecked ? 'ตีกลับทั้งบัตรและใบหน้า บัตรอ่านไม่ได้ เตือน 2 ครั้ง ครั้งที่ 3 ปล่อย; หลังจากนั้น อสม. ไม่ตรวจใบหน้า และผลเปรียบเทียบต้องเป็น N' : 'ตีกลับทั้งบัตรและใบหน้า บัตรอ่านไม่ได้ เตือน 2 ครั้ง ครั้งที่ 3 ปล่อย; ใบหน้าที่เทียบกับบัตรนั้นไม่ผ่าน เตือน 2 ครั้ง ครั้งที่ 3 ปล่อย และส่งผลเปรียบเทียบเป็น N',
+      steps: faceUnchecked ? 'login ด้วยผู้กู้ที่ถูกตีกลับบัตรและใบหน้า แนบบัตรเบลอ 3 ครั้ง แนบใบหน้าผู้ชายเจ้าของบัตร 1 ครั้ง แล้วกดตกลง และดูผลใน BO' : 'login ด้วยผู้กู้ที่ถูกตีกลับบัตรและใบหน้า แนบบัตรเบลอ 3 ครั้ง แนบใบหน้าผู้ชายเจ้าของบัตร 3 ครั้ง แล้วกดตกลง และดูผลใน BO',
+      expected: faceUnchecked ? 'บัตรเตือนครั้งที่ 1 และ 2 ครั้งที่ 3 แนบได้ ใบหน้าแนบได้เลยไม่มีข้อความเตือน ส่งสำเร็จ และ Face Compare รอบล่าสุดใน BO ไม่เป็น Pass' : 'บัตรและใบหน้าเตือนครั้งที่ 1 และ 2 ครั้งที่ 3 ระบบไม่ตรวจ แนบได้ ส่งสำเร็จ และ Face Compare รอบล่าสุดใน BO เป็น Not Pass (N)',
       data: `${BLURRY_ID_CARD} · ${FACE_ONE}`,
     });
     const returned = await openReturned(page, 'borrower', 'both');
     expectWarnedTwiceThenReleased(await attachThrice(returned, 'idCard', BLURRY_ID_CARD), BLUR_WARNING, 'บัตร');
-    // Compared with the blurry card that was just let through, the owner's own face is rejected twice too.
-    expectWarnedTwiceThenReleased(await attachThrice(returned, 'face', FACE_ONE, 'ใบหน้า '), MISMATCH_WARNING, 'ใบหน้า');
+    if (faceUnchecked) {
+      const { popup } = await attachLogged(returned, 'face', FACE_ONE);
+      notePopup(popup, 'ข้อความตอนแนบใบหน้า');
+      expect(popup, 'อสม. ไม่ตรวจใบหน้าหลังปล่อยบัตร จึงไม่ควรมีข้อความเตือน').toBeUndefined();
+    } else {
+      // Compared with the blurry card that was just let through, the owner's own face is rejected twice too.
+      expectWarnedTwiceThenReleased(await attachThrice(returned, 'face', FACE_ONE, 'ใบหน้า '), mismatchWarning(true), 'ใบหน้า');
+    }
     expect(await returned.submitAndExpectLeft(), 'ส่งไม่สำเร็จ').toBe(true);
     const r = await boResults(page);
-    expect(r.faceCompare, 'ผลเปรียบเทียบใบหน้าต้องเป็น N').toMatch(/^Not Pass/);
+    // อสม. may show "no result this round" for a face it did not check; that counts as N.
+    if (faceUnchecked) expect(r.faceCompare, 'Face Compare รอบล่าสุดต้องไม่เป็น Pass').not.toMatch(/^Pass/);
+    else expect(r.faceCompare, 'ผลเปรียบเทียบใบหน้าต้องเป็น N').toMatch(/^Not Pass/);
   });
 
   // ---------- ตรวจความถูกต้องของการแนบ ----------

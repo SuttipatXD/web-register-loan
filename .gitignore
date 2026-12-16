@@ -11,3 +11,5 @@ node_modules/
 
 # Local test data — never commit real personal data
 .env
+/test-data/*
+!/test-data/*.example.json

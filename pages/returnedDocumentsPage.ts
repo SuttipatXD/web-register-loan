@@ -53,7 +53,7 @@ export class ReturnedDocumentsPage extends BasePage {
 
   /** Logs in with phone + ID number and the SIT mock OTP; lands on the contract list. */
   /** Opens the portal; once more if a page still navigating cancels it, and without waiting for every image. */
-  private async openPortal(): Promise<void> {
+  async openPortal(): Promise<void> {
     for (let attempt = 1; ; attempt++) {
       try {
         await this.page.goto(this.portalUrl('/attach-document'), { waitUntil: 'domcontentloaded' });

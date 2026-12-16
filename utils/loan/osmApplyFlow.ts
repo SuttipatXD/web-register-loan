@@ -8,6 +8,8 @@ export interface OsmApplyOptions {
   data: LoanApplicationData;
   /** The photos the system keeps on file (card + selfie), relative to utils/images or absolute. */
   kycPhotos: Required<KycPhotos>;
+  /** How often to attach the selfie when the page warns about it (see OsmApplyPage.attachPhotos). */
+  faceAttempts?: number;
 }
 
 /**
@@ -15,7 +17,7 @@ export interface OsmApplyOptions {
  * terms → personal info + guarantor → consent → details → documents → insurance → OTP.
  * The guarantor is named on the form but confirms separately ("ยินยอมการค้ำประกัน").
  */
-export async function applyForOsm(page: Page, { data, kycPhotos }: OsmApplyOptions): Promise<void> {
+export async function applyForOsm(page: Page, { data, kycPhotos, faceAttempts }: OsmApplyOptions): Promise<void> {
   const osm = new OsmApplyPage(page);
   await test.step('อสม.: เปิดเมนู → เงื่อนไข', () => osm.openTerms());
   await test.step('อสม.: กรอกข้อมูลผู้กู้และผู้ค้ำ', () => osm.fillPersonalInfo(data));
@@ -26,9 +28,27 @@ export async function applyForOsm(page: Page, { data, kycPhotos }: OsmApplyOptio
   });
   await test.step('อสม.: แนบบัตรและใบหน้า', async () => {
     await osm.skipCamera();
-    await osm.attachPhotos(kycPhotos);
+    await osm.attachPhotos(kycPhotos, faceAttempts);
   });
   await test.step('อสม.: ประกัน + OTP', () => osm.confirmInsuranceAndOtp());
+}
+
+/** Smart อสม. installment loan (มือถือ / เครื่องใช้ไฟฟ้า): product first, then the form, photos and OTP. */
+export async function applyForOsmInstallment(
+  page: Page,
+  { data, kycPhotos, category }: OsmApplyOptions & { category: 'mobile' | 'bnpl' | 'tgf' },
+): Promise<void> {
+  const osm = new OsmApplyPage(page);
+  await test.step('อสม.: ตรวจคุณสมบัติ → เลือกสินค้า', () => osm.chooseInstallmentProduct(data, category));
+  await test.step('อสม.: กรอกรายละเอียดและส่ง', async () => {
+    await osm.fillDetails(data, { optionalFields: true });
+    await osm.submitInstallment();
+  });
+  await test.step('อสม.: แนบบัตรและใบหน้า', async () => {
+    if (!/attach-document/.test(page.url())) await osm.skipCamera();
+    await osm.attachPhotos(kycPhotos);
+  });
+  await test.step('อสม.: OTP', () => osm.confirmOtp());
 }
 
 /**

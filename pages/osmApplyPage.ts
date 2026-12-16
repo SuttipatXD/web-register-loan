@@ -1,4 +1,6 @@
-import { Page, expect } from '@playwright/test';
+import { Page, expect, test } from '@playwright/test';
+import * as fs from 'fs';
+import * as os from 'os';
 import * as path from 'path';
 import { BasePage } from './basePage';
 import { DataConsentPage } from './dataConsentPage';
@@ -15,6 +17,9 @@ const OSM_ENTRY =
 
 /** Smart อสม. wants at least 12 digits in the account number; the shared test account has 10. */
 const OSM_MIN_ACCOUNT_DIGITS = 12;
+
+/** "อาชีพผู้ค้ำประกัน": อสม. (the option's value is its label). */
+const OSM_GUARANTOR_CAREER = 'อาสาสมัครสาธารณสุขประจำหมู่บ้าน (อสม./อสส.)';
 
 /** The phone the form takes for the guarantor: it refuses the borrower's own number, so the last digit is bumped. */
 export function osmGuarantorPhone(data: LoanApplicationData): string {
@@ -187,7 +192,7 @@ export class OsmApplyPage extends BasePage {
       guarantorProvince: '1',
       // The form refuses a guarantor with the borrower's own number.
       guarantorMobile: osmGuarantorPhone(data),
-      guarantorCareer: undefined,
+      guarantorCareer: OSM_GUARANTOR_CAREER,
       guarantorOfficeYear: String(toChristianYear(2550)),
       guarantorOfficeMonth: '1',
     });
@@ -196,7 +201,14 @@ export class OsmApplyPage extends BasePage {
     // "เพื่อการสมัครที่สมบูรณ์ กรุณาแจ้งผู้ค้ำประกัน…"
     await succeeds(this.page.getByRole('button', { name: 'รับทราบ' }).waitFor({ state: 'visible', timeout: 15_000 }));
     await this.dismissNotice();
-    await this.page.waitForURL(/\/loan\/consent/, { timeout: 60_000, waitUntil: 'domcontentloaded' });
+    // SIT checks the borrower against the อสม. register; a refusal stays on this page as a dialog.
+    const refused = this.page.getByText(/ไม่สามารถตรวจสอบข้อมูล/).filter({ visible: true }).first();
+    await Promise.race([
+      this.page.waitForURL(/\/loan\/consent/, { timeout: 60_000, waitUntil: 'domcontentloaded' }),
+      refused.waitFor({ state: 'visible', timeout: 60_000 }).then(async () => {
+        throw new Error(`ระบบไม่ผ่านการตรวจสอบผู้สมัคร: "${(await refused.innerText()).trim()}"`);
+      }),
+    ]);
   }
 
 
@@ -206,8 +218,9 @@ export class OsmApplyPage extends BasePage {
   }
 
   /** Part 2: address, work, income, bank, referrals, contact and consents. */
-  async fillDetails(data: LoanApplicationData, { guarantor = false } = {}): Promise<void> {
-    this.lenient = guarantor;
+  async fillDetails(data: LoanApplicationData, { guarantor = false, optionalFields = false } = {}): Promise<void> {
+    // `optionalFields`: skip fields the form does not have (the installment form differs a little).
+    this.lenient = guarantor || optionalFields;
     const d = data.applicationDetails;
     const [r1, r2, r3] = [d.reference1, d.reference2, d.reference3];
     const fields: Record<string, string | undefined> = {
@@ -304,6 +317,109 @@ export class OsmApplyPage extends BasePage {
       .toBe(true);
   }
 
+  // ---- installment loans (มือถือ / เครื่องใช้ไฟฟ้า), verified live on SIT 16/12/2026 ---------------
+
+  /** Menu → conditions → "ตรวจสอบคุณสมบัติ" → PDPA consent → first product and first term offered. */
+  async chooseInstallmentProduct(data: LoanApplicationData, category: 'mobile' | 'bnpl' | 'tgf'): Promise<void> {
+    const i = data.personalInfo;
+    const ready = { waitUntil: 'domcontentloaded' as const };
+    await this.page.goto(OSM_ENTRY, ready);
+    await this.page.locator(`a[href*="category_type=${category}"]`).first().click();
+    // มือถือทันใจ has a page of its own in between, with a banner leading to the conditions.
+    if (category === 'tgf') await this.page.locator('a[href*="installment/consent"]').first().evaluate((a) => (a as HTMLElement).click());
+    await this.page
+      .getByRole('button', { name: 'ถัดไป', exact: true })
+      .or(this.page.getByRole('button', { name: 'ยินยอม', exact: true }))
+      .first()
+      .click();
+    await this.page.waitForURL(/check-credit/, ready);
+    await this.setAll({
+      cusIdNumber: i.idNumber,
+      cusLaserId: i.idLaserCode,
+      cusTitle: i.titlePrefix,
+      cusFirstName: i.firstname,
+      cusLastName: i.surname,
+      cusBirthday: i.dateOfBirth,
+      cusMobile: i.primaryPhone,
+      nomore: undefined,
+      cusIncome: i.monthlyIncome,
+      amount_dsr: '0',
+      cusProvince: '1',
+      cusAmphur: undefined,
+      cusDistrict: undefined,
+      cusAddress: data.applicationDetails.homeAddress.houseNumber,
+    });
+    // The longest time as อสม. on offer (the first one is "< 6 เดือน", which is refused).
+    const years = this.page.locator('select[name="current_work_years"]');
+    await years.selectOption({ index: (await years.locator('option').count()) - 1 });
+    await this.set('side_job_select', 'เงินเดือน');
+    await this.page.locator('#btn-verify-data').click();
+    await this.page.waitForURL(/\/loan\/consent/, { timeout: 60_000, ...ready });
+    await new DataConsentPage(this.page).acceptAllAndContinue();
+
+    // มือถือทันใจ has its product fixed: no product list, straight to the form.
+    if (category !== 'tgf') await this.pickFirstProduct(category);
+    await this.page.waitForURL(/register-installment-bnpl/, { timeout: 60_000, ...ready });
+  }
+
+  private async pickFirstProduct(category: string): Promise<void> {
+    const ready = { waitUntil: 'domcontentloaded' as const };
+    await this.page.waitForURL(/choose-item/, { timeout: 60_000, ...ready });
+    // A banner lies over the product pictures, so the picture is clicked by script.
+    await this.page.locator('a[href*="product-detail"] img').first().evaluate((img) => (img as HTMLElement).click());
+    await this.page.waitForURL(/product-detail/, ready);
+    const term = this.page.locator('[id$="month"]').first();
+    await term.waitFor();
+    // The colour carries the product's condition id; without one the send is refused ("no found
+    // condition in list"). The page stores its choice 1 s after loading (and would overwrite an earlier
+    // pick, or lose it when left sooner), so wait for that first — a person is never that fast.
+    await this.page.waitForFunction(() => !!sessionStorage.getItem('condition_type_id'));
+    const colour = this.page.locator('input[name="color"]').first();
+    if (await colour.count()) await colour.evaluate((radio) => (radio as HTMLInputElement).click());
+    const picked = (await term.innerText()).replace(/\s+/g, ' ').trim();
+    await term.click();
+    test.info().annotations.push({ type: 'สินค้า', description: `${category}: ${picked}` });
+    await this.page.locator('a,button').filter({ hasText: /^\s*ถัดไป\s*$/ }).first().evaluate((a) => (a as HTMLElement).click());
+  }
+
+  /** The installment form's own consents and send button, then on to the ID-card capture. */
+  async submitInstallment(): Promise<void> {
+    // "ที่อยู่ปัจจุบัน เหมือนกับทะเบียนบ้าน" does not always copy อำเภอ/ตำบล on this form: fill what it left.
+    for (const part of ['Province', 'Amphur', 'District']) {
+      const value = await this.page.locator(`#cus${part}`).inputValue();
+      const now = this.page.locator(`#current${part}`);
+      await now.locator(`option[value="${value}"]`).waitFor({ state: 'attached', timeout: 20_000 });
+      if ((await now.inputValue()) !== value) await now.selectOption(value);
+    }
+    const zip = this.page.locator('#currentZipCode');
+    if (!(await zip.inputValue())) await zip.fill(await this.page.locator('#cusZipCode').inputValue());
+    for (const name of ['isConsentRefer2', 'isConsentApprovedPersonalloan', 'isConsentApprovedOsmloan', 'isConsentApprovedBanklloan', 'isConsentKnoxGuard']) {
+      const box = this.page.locator(`[id="${name}"], [name="${name}"]`).first();
+      if (await box.count()) await box.evaluate((b) => (b as HTMLInputElement).checked || (b as HTMLInputElement).click());
+    }
+    await this.page.locator('#btn-register-installment').click();
+    const confirm = this.page.locator('button:not(#btn-register-installment):not([disabled])').filter({ hasText: /^\s*(ถัดไป|ยืนยัน)\s*$/ });
+    await expect
+      .poll(
+        async () => {
+          if (/capture-idcard|attach-document/.test(this.page.url())) return true;
+          if (await confirm.first().isVisible()) await confirm.first().click({ timeout: 3_000 }).catch(() => {});
+          return false;
+        },
+        { timeout: 60_000, message: 'ส่งใบสมัครแล้วไม่ไปหน้าถ่ายบัตร' },
+      )
+      .toBe(true);
+  }
+
+  /** After the photos: the insurance page when the product has one, then OTP → contract → result. */
+  async confirmOtp(): Promise<void> {
+    const insurance = this.page.getByText('แบบสอบถามสุขภาพ');
+    const otp = this.page.getByRole('textbox', { name: 'ใส่รหัส OTP' });
+    await insurance.or(otp).first().waitFor({ timeout: 60_000 });
+    if (await insurance.isVisible()) await new InsurancePage(this.page).confirmInsurance();
+    await confirmOtpAndExpectSuccess(this.page);
+  }
+
   /**
    * The live camera is denied in the test browser; pressing "เริ่มถ่ายภาพ" again after the
    * "ไม่สามารถทำรายการได้" popup moves on to the upload page (twice on SIT).
@@ -319,14 +435,32 @@ export class OsmApplyPage extends BasePage {
     await this.page.waitForURL(/attach-document/, { timeout: 15_000, waitUntil: 'domcontentloaded' });
   }
 
-  /** ID card + selfie (the passbook is optional), then "ถัดไป" once the checks pass. */
-  async attachPhotos(photos: Required<KycPhotos>): Promise<void> {
+  /**
+   * ID card + selfie (the passbook is optional), then "ถัดไป" once the checks pass.
+   * `faceAttempts` > 1: when the page warns about the selfie, attach it again (as a new file, the
+   * same file sends nothing) up to that many times; each popup is noted in the report.
+   */
+  async attachPhotos(photos: Required<KycPhotos>, faceAttempts = 1): Promise<void> {
     const resolve = (file: string) => path.resolve(IMAGES_DIR, file);
     const faceChecked = this.page.waitForResponse((r) => /check-face-compare/.test(r.url()), { timeout: 60_000 });
     await this.page.locator('#id_card_picture').setInputFiles(resolve(photos.idCard));
     await this.page.waitForResponse((r) => /ocr-idcard/.test(r.url()), { timeout: 60_000 });
     await this.page.locator('#take_id_card_picture').setInputFiles(resolve(photos.selfie));
     await faceChecked;
+    for (let attempt = 1; faceAttempts > 1 && attempt <= faceAttempts; attempt++) {
+      if (attempt > 1) {
+        const copy = path.join(os.tmpdir(), `selfie-${Date.now()}-${attempt}${path.extname(photos.selfie)}`);
+        fs.copyFileSync(resolve(photos.selfie), copy);
+        await this.page.locator('#take_id_card_picture').setInputFiles(copy);
+      }
+      const warning = this.page.getByRole('dialog').filter({ hasText: 'ไม่สามารถทำรายการได้' });
+      const warned = await succeeds(warning.waitFor({ state: 'visible', timeout: 10_000 }));
+      const text = warned ? (await warning.innerText()).replace(/\s+/g, ' ').trim() : '(ไม่มีข้อความ)';
+      test.info().annotations.push({ type: 'แนบใบหน้าตอนสมัคร', description: `ครั้งที่ ${attempt}: ${text}` });
+      if (!warned) break;
+      await warning.getByRole('button', { name: 'ตกลง' }).click();
+      await warning.waitFor({ state: 'hidden', timeout: 10_000 });
+    }
     // "ถัดไป" turns on a few seconds after "ตรวจสอบข้อมูลสำเร็จ".
     await this.page.locator('#btn-submit-pic1').click({ timeout: 60_000 });
   }

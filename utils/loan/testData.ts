@@ -84,9 +84,9 @@ export interface StorefrontChoice {
 const storefrontChoices: Partial<
   Record<LoanProduct, Record<string, StorefrontChoice>>
 > = {
+  // No `term` for the phone: SIT now offers it over 36 months only (seen 16/12/2026), so take what is offered.
   mobileInstallment: {
-    moih: { itemAlt: "Galaxy A17 8/128", term: /ผ่อนชำระ 24 เดือน/ },
-    ddpm: { itemAlt: "Galaxy A17 8/128", term: /ผ่อนชำระ 24 เดือน/ },
+    moih: { itemAlt: "Galaxy A17 8/128" },
   },
   applianceLoan: {
     moih: { itemAlt: "LED Smart TV Aconatic 32 นิ้ว", term: /ผ่อนชำระ 24 เดือน/ },
