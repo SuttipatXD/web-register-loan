@@ -1,5 +1,6 @@
 import { Locator, Page, test } from '@playwright/test';
 import { BasePage } from './basePage';
+import { succeeds } from '../utils/wait';
 import * as path from 'path';
 import { IMAGES_DIR, SIT_OTP } from '../utils/constants';
 import { currentLoanGroup } from '../utils/loan/testData';
@@ -189,12 +190,16 @@ export class ReturnedDocumentsPage extends BasePage {
   /** Opens the contract list again; logs in only when the session has ended. */
   async hasContract(phone: string, idNumber: string, contractNo: string): Promise<boolean> {
     await this.openPortal();
-    await this.page.waitForLoadState('networkidle');
-    if (await this.page.getByRole('textbox', { name: 'หมายเลขโทรศัพท์' }).isVisible()) {
+    const phoneBox = this.page.getByRole('textbox', { name: 'หมายเลขโทรศัพท์' });
+    const contract = this.page.locator(`a[href*="c_code=${contractNo}"]`);
+    // The portal shows either the login form or the contract list (which may not list this contract).
+    const list = this.page.locator('a[href*="c_code="]').first();
+    await succeeds(phoneBox.or(list).first().waitFor({ state: 'visible', timeout: 15_000 }));
+    if (await phoneBox.isVisible()) {
       await this.login(phone, idNumber);
-      await this.page.waitForLoadState('networkidle');
+      await succeeds(list.waitFor({ state: 'visible', timeout: 15_000 }));
     }
-    return (await this.page.locator(`a[href*="c_code=${contractNo}"]`).count()) > 0;
+    return (await contract.count()) > 0;
   }
 
   /**
@@ -208,9 +213,13 @@ export class ReturnedDocumentsPage extends BasePage {
     for (let i = 0; i < (await asked.count()); i++) {
       const input = asked.nth(i).locator('xpath=following::input[@type="file"][1]');
       if (!(await input.count())) continue;
+      // Wait for the page's own upload request to answer, not for a quiet network plus 1 s.
+      const uploaded = this.page.waitForResponse(
+        (r) => r.request().method() === 'POST' && ['xhr', 'fetch'].includes(r.request().resourceType()),
+        { timeout: 15_000 },
+      );
       await input.setInputFiles(path.join(IMAGES_DIR, 'other.png'));
-      await this.page.waitForLoadState('networkidle');
-      await this.page.waitForTimeout(1000);
+      await succeeds(uploaded);
       attached++;
     }
     return attached;

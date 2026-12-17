@@ -1,5 +1,6 @@
 import { test } from '@playwright/test';
-import { getLoanTestData } from '../utils/loan/testData';
+import { currentLoanGroup, getLoanTestData } from '../utils/loan/testData';
+import { applyOsmProduct } from '../utils/loan/returnFlow';
 import { applyForProduct } from '../utils/loan/products';
 import { describeCase } from '../utils/describeCase';
 import { SKIP_NO_PERSONAL_INFO, PERSONAL_INFO_PREREQUISITE } from '../utils/constants';
@@ -14,5 +15,7 @@ test('สมัครสินเชื่อมือถือผ่อนส�
     expected: 'ขึ้นหน้าผลการสมัครว่าสมัครสำเร็จ',
   });
 
-  await applyForProduct(page, 'mobileInstallment', data!);
+  // Smart อสม. has its own application pages.
+  if (currentLoanGroup === 'osm') await applyOsmProduct(page, 'mobileInstallment', data!);
+  else await applyForProduct(page, 'mobileInstallment', data!);
 });

@@ -49,6 +49,8 @@ export async function applyForOsmInstallment(
     await osm.attachPhotos(kycPhotos);
   });
   await test.step('อสม.: OTP', () => osm.confirmOtp());
+  // มือถือทันใจ: the application comes first, then its result page asks to pick the phone.
+  if (category === 'tgf') await test.step('อสม.: เลือกสินค้าหลังสมัคร', () => osm.pickProductAfterApplication());
 }
 
 /**

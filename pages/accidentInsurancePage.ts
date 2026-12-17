@@ -1,5 +1,6 @@
 import { Page, Locator, Request, Response } from '@playwright/test';
 import { BasePage } from './basePage';
+import { typeInto } from '../utils/typeInto';
 import { PersonalInfoPage } from './personalInfoPage';
 import { OtpPage } from './otpPage';
 import { pickBirthMonthYear, pickBirthYearOnly } from './birthdayPicker';
@@ -71,12 +72,15 @@ export class AccidentInsurancePage extends BasePage {
   }
 
   async gotoIntro(): Promise<void> {
-    await this.page.goto(this.portalUrl(), { waitUntil: 'networkidle' });
+    // "load", then the page's own start link, rather than a quiet network ("networkidle").
+    await this.page.goto(this.portalUrl(), { waitUntil: 'load' });
+    await this.startButton.waitFor({ state: 'visible', timeout: 30_000 });
   }
 
   /** Opens the registration form directly, skipping the intro page. */
   async gotoRegister(): Promise<void> {
-    await this.page.goto(this.portalUrl('/register'), { waitUntil: 'networkidle' });
+    await this.page.goto(this.portalUrl('/register'), { waitUntil: 'load' });
+    await this.idNumberInput.waitFor({ state: 'visible', timeout: 30_000 });
   }
 
   async startRegistration(): Promise<void> {
@@ -86,12 +90,12 @@ export class AccidentInsurancePage extends BasePage {
 
   async fill(applicant: AccidentInsuranceApplicant): Promise<void> {
     await this.idNumberInput.pressSequentially(applicant.idNumber);
-    await this.firstnameInput.pressSequentially(applicant.firstname);
-    await this.surnameInput.pressSequentially(applicant.surname);
+    await typeInto(this.firstnameInput, applicant.firstname);
+    await typeInto(this.surnameInput, applicant.surname);
     // Same calendar dialog component as the loan application's birthday field.
     await new PersonalInfoPage(this.page).fillBirthday(applicant.dateOfBirth, this.birthdayInput);
-    await this.primaryPhoneInput.pressSequentially(applicant.primaryPhone);
-    await this.affiliationInput.pressSequentially(applicant.affiliation);
+    await typeInto(this.primaryPhoneInput, applicant.primaryPhone);
+    await typeInto(this.affiliationInput, applicant.affiliation);
   }
 
   /** Fills the form and picks "รับสิทธิ์" — the usual start of every sign-up test. */

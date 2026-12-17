@@ -362,6 +362,26 @@ export class OsmApplyPage extends BasePage {
     await this.page.waitForURL(/register-installment-bnpl/, { timeout: 60_000, ...ready });
   }
 
+  /** tgf result page ("กรุณาเลือกมือถือที่ต้องการ") → "เลือกสินค้า" → first phone → colour → first term → "ยืนยันรายการ" → final page. */
+  async pickProductAfterApplication(): Promise<void> {
+    const page = this.page;
+    const ready = { waitUntil: 'domcontentloaded' as const };
+    await expect(page.getByText('กรุณาเลือกมือถือที่ต้องการ')).toBeVisible({ timeout: 30_000 });
+    await page.getByRole('button', { name: 'เลือกสินค้า' }).or(page.getByText('เลือกสินค้า', { exact: true })).first().evaluate((e) => (e as HTMLElement).click());
+    await page.waitForURL(/choose-item/, { timeout: 60_000, ...ready });
+    // A banner lies over the product pictures, so the first one is clicked by script.
+    await page.locator('a[href*="product-detail"]').first().evaluate((a) => (a as HTMLElement).click());
+    await page.waitForURL(/product-detail/, { timeout: 60_000, ...ready });
+    const colour = page.locator('input[name="color"]').first();
+    if (await colour.count()) await colour.check({ force: true });
+    const term = page.getByText(/ผ่อนชำระ\s*\d+\s*เดือน/).first();
+    const pickedTerm = ((await term.textContent()) ?? '').replace(/\s+/g, ' ').trim();
+    await term.click();
+    test.info().annotations.push({ type: 'สินค้า', description: `${pickedTerm} (สินค้าแรกที่ระบบแสดง)` });
+    await page.getByText('ยืนยันรายการ', { exact: true }).evaluate((e) => (e as HTMLElement).click());
+    await page.waitForURL((u) => !/product-detail/.test(u.href), { timeout: 60_000, ...ready });
+  }
+
   private async pickFirstProduct(category: string): Promise<void> {
     const ready = { waitUntil: 'domcontentloaded' as const };
     await this.page.waitForURL(/choose-item/, { timeout: 60_000, ...ready });

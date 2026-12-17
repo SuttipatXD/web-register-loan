@@ -1,4 +1,5 @@
 import { Page, Locator } from '@playwright/test';
+import { typeInto } from '../utils/typeInto';
 import { PersonalInfoPage, PersonalInfo } from './personalInfoPage';
 
 export interface MobileLoanCheckInfo extends Omit<PersonalInfo, 'desiredCreditAmount'> {
@@ -46,8 +47,8 @@ export class MobileLoanCheckPage extends PersonalInfoPage {
     await this.idNumberInput.pressSequentially(info.idNumber);
     await this.idLaserCodeInput.pressSequentially(info.idLaserCode);
     await this.titlePrefixSelect.selectOption(info.titlePrefix);
-    await this.firstnameInput.pressSequentially(info.firstname);
-    await this.surnameInput.pressSequentially(info.surname);
+    await typeInto(this.firstnameInput, info.firstname);
+    await typeInto(this.surnameInput, info.surname);
     if (info.birthDayUnknown) {
       await this.fillBirthMonthYear(info.dateOfBirth);
     } else if (info.birthDateUnknown) {
@@ -55,20 +56,20 @@ export class MobileLoanCheckPage extends PersonalInfoPage {
     } else {
       await this.fillBirthday(info.dateOfBirth);
     }
-    await this.primaryPhoneInput.pressSequentially(info.primaryPhone);
+    await typeInto(this.primaryPhoneInput, info.primaryPhone);
     if (info.secondaryPhone) {
-      await this.secondaryPhoneInput.pressSequentially(info.secondaryPhone);
+      await typeInto(this.secondaryPhoneInput, info.secondaryPhone);
     }
     await this.otherLoansNotOverRadio.check({ force: true });
-    await this.monthlyIncomeInput.pressSequentially(info.monthlyIncome);
-    await this.monthlyDebtInput.pressSequentially(info.monthlyDebt);
+    await typeInto(this.monthlyIncomeInput, info.monthlyIncome);
+    await typeInto(this.monthlyDebtInput, info.monthlyDebt);
     await this.workYearsSelect.selectOption({ label: info.workYearsLabel });
     await this.sideJobSelect.selectOption({ label: info.sideJobLabel });
     await this.provinceSelect.selectOption({ label: info.provinceLabel });
     // District lists load per selection; index 1 skips the "โปรดระบุ" placeholder.
     await this.amphurSelect.selectOption({ index: 1 });
     await this.districtSelect.selectOption({ index: 1 });
-    await this.houseNumberInput.pressSequentially(info.houseNumber);
+    await typeInto(this.houseNumberInput, info.houseNumber);
   }
 
   /** Submits via "ส่งข้อมูล" and waits for the app to leave the form. */

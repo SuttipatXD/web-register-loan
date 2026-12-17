@@ -1,4 +1,5 @@
 import { Page, Locator } from '@playwright/test';
+import { typeInto } from '../utils/typeInto';
 import { BasePage } from './basePage';
 import { openBirthdayDialog, pickBirthMonthYear, pickBirthYearOnly, pickMonth } from './birthdayPicker';
 import { MONTH_FULL_TH } from '../utils/thaiDate';
@@ -124,21 +125,21 @@ export class PersonalInfoPage extends BasePage {
     await this.creditAmountSelect.or(incomeFirst).first().waitFor({ timeout: 30000 });
     const calculatesLimit = (await this.creditAmountSelect.count()) === 0;
     if (calculatesLimit) {
-      await incomeFirst.pressSequentially(info.monthlyIncome);
+      await typeInto(incomeFirst, info.monthlyIncome);
     } else {
       await this.creditAmountSelect.selectOption(info.desiredCreditAmount);
     }
     await this.idNumberInput.pressSequentially(info.idNumber);
     await this.idLaserCodeInput.pressSequentially(info.idLaserCode);
     await this.titlePrefixSelect.selectOption(info.titlePrefix);
-    await this.firstnameInput.pressSequentially(info.firstname);
-    await this.surnameInput.pressSequentially(info.surname);
+    await typeInto(this.firstnameInput, info.firstname);
+    await typeInto(this.surnameInput, info.surname);
     await this.fillBirthday(info.dateOfBirth);
-    await this.primaryPhoneInput.pressSequentially(info.primaryPhone);
+    await typeInto(this.primaryPhoneInput, info.primaryPhone);
     if (info.secondaryPhone) {
-      await this.secondaryPhoneInput.pressSequentially(info.secondaryPhone);
+      await typeInto(this.secondaryPhoneInput, info.secondaryPhone);
     }
-    if (!calculatesLimit) await this.monthlyIncomeInput.pressSequentially(info.monthlyIncome);
+    if (!calculatesLimit) await typeInto(this.monthlyIncomeInput, info.monthlyIncome);
     this.guarantorFilled = await this.fillGuarantorIfPresent(info.guarantor);
   }
 
@@ -154,17 +155,17 @@ export class PersonalInfoPage extends BasePage {
     const { page } = this;
     await this.guarantorIdNumberInput.pressSequentially(guarantor.idNumber);
     await page.getByRole('combobox', { name: /^คำนำหน้าชื่อ/ }).last().selectOption(guarantor.titlePrefix);
-    await page.locator('#guarantor_firstname').pressSequentially(guarantor.firstname);
-    await page.locator('#guarantor_lastname').pressSequentially(guarantor.surname);
+    await typeInto(page.locator('#guarantor_firstname'), guarantor.firstname);
+    await typeInto(page.locator('#guarantor_lastname'), guarantor.surname);
     await this.fillBirthday(
       guarantor.dateOfBirth,
       page.getByRole('combobox', { name: /วัน\/เดือน\/ปี/ }).last(),
     );
     await page.getByRole('combobox', { name: /^จังหวัดตามบัตรประชาชน/ }).selectOption({ index: 1 });
     await page.getByRole('combobox', { name: /^อาชีพผู้ค้ำประกัน/ }).selectOption({ index: 1 });
-    await page.locator('#guarantor_mobile').pressSequentially(guarantor.primaryPhone);
+    await typeInto(page.locator('#guarantor_mobile'), guarantor.primaryPhone);
     if (guarantor.secondaryPhone) {
-      await page.getByLabel('หมายเลขโทรศัพท์สำรอง').last().pressSequentially(guarantor.secondaryPhone);
+      await typeInto(page.getByLabel('หมายเลขโทรศัพท์สำรอง').last(), guarantor.secondaryPhone);
     }
     await page.getByRole('combobox', { name: /^ปีที่แต่งตั้ง/ }).selectOption({ index: 1 });
     await page.getByRole('combobox', { name: /^เดือนที่แต่งตั้ง/ }).selectOption({ index: 1 });

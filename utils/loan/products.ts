@@ -16,11 +16,11 @@ const menuProducts: Record<MenuProduct, Omit<ApplyFlowOptions, 'data'>> = {
 };
 
 /** Products on the storefront flow (applyForStorefrontLoan). */
-const storefrontProducts: Record<StorefrontProduct, { entry: StorefrontFlowOptions['entry']; choosesProduct: boolean }> = {
+const storefrontProducts: Record<StorefrontProduct, { entry: StorefrontFlowOptions['entry']; choosesProduct: boolean; pickProductAfterApply?: boolean }> = {
   mobileInstallment: { entry: { landingBannerAlt: 'mobile' }, choosesProduct: true },
   applianceLoan: { entry: { landingBannerAlt: 'bnpl' }, choosesProduct: true },
-  // The product is fixed for this menu, so there is no product-selection step.
-  mobileTanjai: { entry: { menuSlug: 'tgf', bannerAlt: 'tgf' }, choosesProduct: false },
+  // No product step before the application; the phone is picked on the result page after it (pickProductAfterApply).
+  mobileTanjai: { entry: { menuSlug: 'tgf', bannerAlt: 'tgf' }, choosesProduct: false, pickProductAfterApply: true },
 };
 
 export type ApplyOverrides = Pick<
@@ -41,12 +41,13 @@ export function applyForProduct(
   if (product in menuProducts) {
     return applyForLoan(page, { ...menuProducts[product as MenuProduct], data, ...overrides });
   }
-  const { entry, choosesProduct } = storefrontProducts[product as StorefrontProduct];
+  const { entry, choosesProduct, pickProductAfterApply } = storefrontProducts[product as StorefrontProduct];
   return applyForStorefrontLoan(page, {
     entry,
     product: choosesProduct ? getStorefrontChoice(product) : undefined,
     personalInfo: data.personalInfo,
     applicationDetails: data.applicationDetails,
     kycPhotos: overrides.kycPhotos,
+    pickProductAfterApply,
   });
 }

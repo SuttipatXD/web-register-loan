@@ -143,6 +143,35 @@ async function applyOsm(page: Page, browser: Browser, data: LoanTestData, kycPho
   }
 }
 
+/**
+ * A plain application on the Smart อสม. site, for the shared product tests (register, mobile, ...):
+ * อสม. has its own pages, not /menu/<slug> or the storefront banners. The ID card prints the
+ * applicant's own details (OCR). `confirmGuarantor`: the guarantor then confirms right away
+ * (เงินสดสุขใจ only, the installment loans have no guarantor).
+ */
+export async function applyOsmProduct(
+  page: Page,
+  product: LoanProduct,
+  data: LoanTestData,
+  { confirmGuarantor = false }: { confirmGuarantor?: boolean } = {},
+): Promise<void> {
+  const browser = requireBrowser(page, 'applyOsmProduct');
+  if (product === 'happyTavikoon') {
+    if (confirmGuarantor) nameGuarantorForOcr(data);
+    const idCard = await drawApplicantCard(browser, data.personalInfo as unknown as IdCardHolder, 'ผู้กู้');
+    return applyOsm(page, browser, data, { idCard, selfie: DEFAULT_SELFIE }, confirmGuarantor);
+  }
+  const categories: Partial<Record<LoanProduct, 'mobile' | 'bnpl' | 'tgf'>> = {
+    mobileInstallment: 'mobile',
+    applianceLoan: 'bnpl',
+    mobileTanjai: 'tgf',
+  };
+  const category = categories[product];
+  if (!category) throw new Error(`สคริปต์ยังไม่รองรับ ${product} ของกลุ่ม อสม.`);
+  const idCard = await drawApplicantCard(browser, data.personalInfo as unknown as IdCardHolder, 'ผู้กู้');
+  return applyForOsmInstallment(page, { data, kycPhotos: { idCard, selfie: DEFAULT_SELFIE }, category });
+}
+
 // ---------------------------------------------------------------------------------------------
 // Contracts sent back by CP
 // ---------------------------------------------------------------------------------------------

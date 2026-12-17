@@ -175,17 +175,9 @@ export class DocumentUploadPage extends BasePage {
     const face = pick(photos.selfie ?? 'face.png');
     const other = pick('other.png');
 
-    await this.fileInputs.first().waitFor({ state: 'attached' });
-    // The checklist's file inputs mount progressively; give them a moment to settle so
-    // `count()` reflects the full set instead of only the first one or two rendered so far.
-    await this.page.waitForLoadState('networkidle');
-    await this.page.waitForTimeout(1000);
-
-    // The documents-list response the checklist page fetches on load should have already
-    // arrived by now; a short extra wait covers the rare case it's still in flight.
-    if (this.requiredFileIds.size === 0) {
-      await this.page.waitForTimeout(1000);
-    }
+    // The checklist's file inputs mount progressively, and the documents-list answer (names,
+    // required slots) arrives with them: wait until both are in, not a fixed time.
+    await this.waitForChecklistSettled(true);
 
     const inputIds = await this.fileInputs.evaluateAll((inputs) =>
       inputs.map((el) => (el as HTMLInputElement).id)
@@ -216,12 +208,12 @@ export class DocumentUploadPage extends BasePage {
    * did: whether it showed a preview (accepted) and the text of any popup, which is then closed.
    */
   async attachOnce(slot: number, file: string): Promise<{ previewed: boolean; popup?: string }> {
-    await this.fileInputs.first().waitFor({ state: 'attached' });
-    await this.page.waitForLoadState('networkidle');
+    await this.waitForChecklistSettled(true);
     const before = await this.previewButtons.count();
     await this.fileInputs.nth(slot).setInputFiles(file);
     const previewed = await this.waitForPreview(before);
-    await this.page.waitForTimeout(1500);
+    // A popup can come a moment after the preview: wait for it, but no longer than before.
+    await succeeds(this.cameraErrorOkButton.waitFor({ state: 'visible', timeout: 1500 }));
     let popup: string | undefined;
     if (await this.cameraErrorOkButton.isVisible()) {
       popup = (await this.page.getByRole('dialog').last().innerText().catch(() => ''))
@@ -246,7 +238,8 @@ export class DocumentUploadPage extends BasePage {
     slotCount: number,
     fileFor: (index: number) => string,
     maxAttempts = 3,
-    skip: (index: number) => boolean = () => false
+    skip: (index: number) => boolean = () => false,
+    checkedSlots = 2
   ): Promise<number> {
     let filled = 0;
     for (let i = 0; i < slotCount; i++) {
@@ -258,7 +251,11 @@ export class DocumentUploadPage extends BasePage {
         const attached = await succeeds(this.fileInputs.nth(i).setInputFiles(file, { timeout: 10000 }));
         if (!attached) return filled;
         const previewed = await this.waitForPreview(before);
-        await this.dismissErrorDialog();
+        // The ID card and selfie (the first `checkedSlots`) are checked (OCR / face) and their popup
+        // can come a moment after the preview, so wait for it there. Other documents are not
+        // checked: close a popup only if one is already up, without waiting 1.5 s for nothing.
+        if (previewed && i >= checkedSlots) await this.closeErrorDialogIfShown();
+        else await this.dismissErrorDialog();
         if (previewed) {
           filled++;
           break;
@@ -277,8 +274,13 @@ export class DocumentUploadPage extends BasePage {
     this.imagesDir = imagesDir;
     let total = 0;
     for (let stage = 0; stage < maxStages; stage++) {
-      // Let the previous submit land, then see whether another stage with empty slots appears.
-      await this.page.waitForTimeout(2500);
+      // Let the previous submit land: the app leaves /documents, or the next stage replaces the
+      // filled slots (no previews left). Up to 8 s, instead of a fixed 2.5 s every time.
+      await pollUntil(
+        this.page,
+        async () => !/\/documents/.test(this.page.url()) || (await this.previewButtons.count()) === 0,
+        8000,
+      );
       // Past the document stages once the app moves on (e.g. to /insurance or OTP).
       if (!/\/documents/.test(this.page.url())) break;
       const asked = await succeeds(this.page.getByText('กรุณาแนบเอกสารเพิ่มเติม').waitFor({ state: 'visible', timeout: stage === 0 ? 8000 : 4000 }));
@@ -288,10 +290,13 @@ export class DocumentUploadPage extends BasePage {
       // No inputs means we're already being redirected on (e.g. to the insurance site).
       const mounted = await succeeds(this.fileInputs.first().waitFor({ state: 'attached', timeout: 5000 }));
       if (!mounted) break;
-      await this.page.waitForLoadState('networkidle');
-      await this.page.waitForTimeout(1000);
-      total += await this.attachToAllSlots(await this.fileInputs.count(), () =>
-        this.imagePath('other.png')
+      await this.waitForChecklistSettled(false);
+      total += await this.attachToAllSlots(
+        await this.fileInputs.count(),
+        () => this.imagePath('other.png'),
+        3,
+        () => false,
+        0 // supporting papers and car photos: no OCR / face check
       );
       // The last stage asks to consent to the company taking possession of the vehicle.
       const possession = this.page.getByRole('checkbox').first();
@@ -332,12 +337,36 @@ export class DocumentUploadPage extends BasePage {
   }
 
   private async dismissErrorDialog(): Promise<void> {
-    // Rejection dialogs can pop up a moment after the upload settles.
-    await this.page.waitForTimeout(1500);
-    while (await this.cameraErrorOkButton.isVisible()) {
+    // Rejection dialogs can pop up a moment after the upload settles: wait up to 1.5 s for one.
+    await succeeds(this.cameraErrorOkButton.waitFor({ state: 'visible', timeout: 1500 }));
+    await this.closeErrorDialogIfShown();
+  }
+
+  /** Closes the error popup (again, while another one follows), without waiting for one to come. */
+  private async closeErrorDialogIfShown(): Promise<void> {
+    for (let i = 0; i < 5 && (await this.cameraErrorOkButton.isVisible()); i++) {
       await this.cameraErrorOkButton.click({ timeout: 5000 }).catch(() => {});
-      await this.page.waitForTimeout(500);
+      await succeeds(this.cameraErrorOkButton.waitFor({ state: 'hidden', timeout: 2000 }));
     }
+  }
+
+  /**
+   * Waits until the checklist's file inputs stop mounting (the same count on two checks 300 ms
+   * apart) and, with `needDocumentList`, the documents-list answer has been read. Up to 10 s.
+   */
+  private async waitForChecklistSettled(needDocumentList: boolean): Promise<void> {
+    await this.fileInputs.first().waitFor({ state: 'attached' });
+    let last = -1;
+    await pollUntil(
+      this.page,
+      async () => {
+        const n = await this.fileInputs.count();
+        const stable = n === last && (!needDocumentList || this.documentNames.size > 0);
+        last = n;
+        return stable;
+      },
+      10_000,
+    );
   }
 
   /**

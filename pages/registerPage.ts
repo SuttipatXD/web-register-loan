@@ -26,7 +26,8 @@ export class RegisterPage extends BasePage {
   }
 
   async waitForAppLoad(): Promise<void> {
-    await this.waitForNetworkIdle();
+    // The page's own brand or footer, rather than a quiet network ("networkidle").
+    await this.brandHeading.first().or(this.footerImage.first()).waitFor({ state: 'visible', timeout: 30000 }).catch(() => {});
     await this.loadingIndicator.waitFor({ state: 'detached', timeout: 15000 }).catch(() => {});
   }
 

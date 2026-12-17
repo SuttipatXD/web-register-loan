@@ -21,6 +21,11 @@ export interface StorefrontFlowOptions {
   applicationDetails: ApplicationDetails;
   /** ID-card / selfie photos to upload; defaults to idCard2.jpeg + face.png. */
   kycPhotos?: KycPhotos;
+  /**
+   * tgf (มือถือทันใจ): the application comes first; its result page then asks "กรุณาเลือกมือถือที่ต้องการ"
+   * with a "เลือกสินค้า" button. Pick the first phone, colour and term, confirm, and expect the final success page.
+   */
+  pickProductAfterApply?: boolean;
 }
 
 /**
@@ -93,4 +98,27 @@ export async function applyForStorefrontLoan(
 
   await attachAndSubmit(await openDocuments(page), options.kycPhotos);
   await confirmOtpAndExpectSuccess(page);
+  if (options.pickProductAfterApply) await pickProductAfterApplication(page);
+}
+
+/** After the application of tgf: "เลือกสินค้า" → first phone → colour → term → "ยืนยันรายการ" → final "สมัครสินเชื่อ สำเร็จ". */
+async function pickProductAfterApplication(page: Page): Promise<void> {
+  await test.step("เลือกสินค้าหลังสมัคร (มือถือทันใจ)", async () => {
+    await expect(page.getByText("กรุณาเลือกมือถือที่ต้องการ")).toBeVisible({ timeout: 30000 });
+    await page.getByRole("button", { name: "เลือกสินค้า" }).click();
+    const item = page.locator('a[href*="product-detail?product="] img').first();
+    await item.waitFor({ timeout: 30000 });
+    const pickedItem = (await item.getAttribute("alt")) ?? "(unknown)";
+    await item.click();
+    await page.waitForURL("**/product-detail?product=*");
+    const colour = page.locator('input[name="color"]').first();
+    if (await colour.count()) await colour.check({ force: true });
+    const termButton = page.getByRole("button", { name: /ผ่อนชำระ\s*\d+\s*เดือน/ }).first();
+    const pickedTerm = ((await termButton.textContent()) ?? "").trim();
+    await termButton.click();
+    test.info().annotations.push({ type: "สินค้า", description: `${pickedItem} / ${pickedTerm} (ค่าเริ่มต้นของระบบ)` });
+    await page.getByRole("button", { name: "ยืนยันรายการ" }).click();
+    await page.waitForURL("**/success?step=1", { timeout: 60000 });
+    await expect(page.getByText("สมัครสินเชื่อ สำเร็จ")).toBeVisible({ timeout: 30000 });
+  });
 }

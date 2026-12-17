@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { RegisterPage } from '../pages/registerPage';
-import { getLoanTestData } from '../utils/loan/testData';
+import { currentLoanGroup, getLoanTestData } from '../utils/loan/testData';
+import { applyOsmProduct } from '../utils/loan/returnFlow';
 import { applyForProduct } from '../utils/loan/products';
 import { describeCase } from '../utils/describeCase';
 import { SKIP_NO_PERSONAL_INFO, PERSONAL_INFO_PREREQUISITE } from '../utils/constants';
@@ -33,5 +34,8 @@ test('สมัครสินเชื่อเงินสดสุขใจ: 
     expected: 'ขึ้นหน้าผลการสมัครว่าสมัครสำเร็จ แล้วขึ้น "บันทึกข้อมูลผู้ค้ำประกันสำเร็จ" (ถ้าฟอร์มของกลุ่มนั้นไม่มีส่วนผู้ค้ำ จะข้ามการยืนยันผู้ค้ำและระบุไว้ใน annotation)',
   });
 
-  await applyForProduct(page, 'happyTavikoon', data!, { confirmGuarantor: true });
+  // Smart อสม. has its own application pages, and its guarantor confirms on a separate site: longer.
+  if (currentLoanGroup === 'osm') test.setTimeout(420_000);
+  if (currentLoanGroup === 'osm') await applyOsmProduct(page, 'happyTavikoon', data!, { confirmGuarantor: true });
+  else await applyForProduct(page, 'happyTavikoon', data!, { confirmGuarantor: true });
 });

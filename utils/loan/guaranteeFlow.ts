@@ -1,4 +1,5 @@
 import { Page, expect, test } from '@playwright/test';
+import { typeInto } from '../typeInto';
 import { RegisterPage } from '../../pages/registerPage';
 import { PersonalInfoPage } from '../../pages/personalInfoPage';
 import { DataConsentPage } from '../../pages/dataConsentPage';
@@ -54,7 +55,7 @@ export async function confirmGuarantee(page: Page, options: GuaranteeFlowOptions
   await page.getByAltText('guarantor', { exact: true }).click();
   await page.waitForURL('**/guarantee/*');
 
-  await page.locator('input[name="mobile_phone"]').pressSequentially(guarantor.phone);
+  await typeInto(page.locator('input[name="mobile_phone"]'), guarantor.phone);
   await page.locator('input[name="cusid_number"]').pressSequentially(guarantor.idNumber);
   const lookup = page.waitForResponse((res) => /\/guarantee\/verify/.test(res.url()));
   await page.getByRole('button', { name: 'ต่อไป' }).click();
@@ -92,7 +93,7 @@ export async function confirmGuarantee(page: Page, options: GuaranteeFlowOptions
   await info.titlePrefixSelect.selectOption(guarantor.titlePrefix);
   // Full date — the "ไม่ทราบวันที่เกิด" checkboxes stay unticked.
   await info.fillBirthday(guarantor.dateOfBirth);
-  await info.monthlyIncomeInput.first().pressSequentially(guarantor.monthlyIncome);
+  await typeInto(info.monthlyIncomeInput.first(), guarantor.monthlyIncome);
   const holder: IdCardHolder = {
     idNumber: guarantor.idNumber,
     titlePrefix: guarantor.titlePrefix,
@@ -155,7 +156,6 @@ export async function confirmGuarantee(page: Page, options: GuaranteeFlowOptions
       await page.waitForURL((url) => url.toString() !== from, { timeout: 60000 });
     }
     await page.waitForURL('**/guarantee/complete', { timeout: 30000 });
-    await page.waitForLoadState('networkidle').catch(() => {});
     await expect.poll(async () => (await mainText()).length, { timeout: 30000 }).toBeGreaterThan(5).catch(() => {});
     await log();
   } finally {

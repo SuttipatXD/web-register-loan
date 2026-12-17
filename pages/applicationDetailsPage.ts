@@ -1,4 +1,5 @@
 import { Page, Locator, expect } from '@playwright/test';
+import { typeInto } from '../utils/typeInto';
 import { BasePage } from './basePage';
 import { pollUntil } from '../utils/wait';
 import { openBirthdayDialog } from './birthdayPicker';
@@ -206,15 +207,15 @@ export class ApplicationDetailsPage extends BasePage {
     await this.provinceSelect.selectOption({ label: address.provinceLabel });
     await this.amphurSelect.selectOption({ index: 1 });
     await this.districtSelect.selectOption({ index: 1 });
-    await this.houseNumberInput.pressSequentially(address.houseNumber);
+    await typeInto(this.houseNumberInput, address.houseNumber);
     if (address.moo) {
-      await this.mooInput.pressSequentially(address.moo);
+      await typeInto(this.mooInput, address.moo);
     }
     if (address.soi) {
-      await this.soiInput.pressSequentially(address.soi);
+      await typeInto(this.soiInput, address.soi);
     }
     if (address.road) {
-      await this.roadInput.pressSequentially(address.road);
+      await typeInto(this.roadInput, address.road);
     }
   }
 
@@ -230,9 +231,9 @@ export class ApplicationDetailsPage extends BasePage {
     lastname: Locator,
     phone: Locator
   ): Promise<void> {
-    await firstname.pressSequentially(contact.firstname);
-    await lastname.pressSequentially(contact.lastname);
-    await phone.pressSequentially(contact.phone);
+    await typeInto(firstname, contact.firstname);
+    await typeInto(lastname, contact.lastname);
+    await typeInto(phone, contact.phone);
   }
 
   /** For consents that only some products' forms have. */
@@ -256,8 +257,8 @@ export class ApplicationDetailsPage extends BasePage {
   async fillLandDeed(): Promise<void> {
     await this.landUseTypeSelect.selectOption({ index: 1 });
     // A deed can only back one contract, so reusing a number is rejected ("จดจำนองกับสัญญาอื่นแล้ว").
-    await this.deedNumberInput.pressSequentially(String(Math.floor(100000 + Math.random() * 900000)));
-    await this.landNumberInput.pressSequentially('99');
+    await typeInto(this.deedNumberInput, String(Math.floor(100000 + Math.random() * 900000)));
+    await typeInto(this.landNumberInput, '99');
     await this.deedProvinceSelect.selectOption({ label: 'กรุงเทพมหานคร' });
     // District options load after the province is chosen.
     await this.waitForOptions('#deed_amphur');
@@ -321,15 +322,15 @@ export class ApplicationDetailsPage extends BasePage {
     if (await this.monthlyDebtRangeSelect.isEnabled()) {
       await this.monthlyDebtRangeSelect.selectOption({ index: 1 });
     }
-    await this.monthlyDebtDeductionInput.pressSequentially(info.monthlyDebtDeduction);
+    await typeInto(this.monthlyDebtDeductionInput, info.monthlyDebtDeduction);
 
     await this.appointmentYearSelect.selectOption({ index: 1 });
     await this.appointmentMonthSelect.selectOption({ index: 1 });
 
     // Not present on the มือถือผ่อนสินค้า form.
     if (await this.bankAccountNumberInput.count()) {
-      await this.bankAccountNumberInput.pressSequentially(info.bankAccountNumber);
-      await this.bankBranchInput.pressSequentially(info.bankBranch);
+      await typeInto(this.bankAccountNumberInput, info.bankAccountNumber);
+      await typeInto(this.bankBranchInput, info.bankBranch);
     }
 
     await this.fillReference(
@@ -387,11 +388,11 @@ export class ApplicationDetailsPage extends BasePage {
       await this.fillSalaryPaymentRound1();
     }
     await this.monthlyDebtRangeSelect.selectOption({ index: 1 });
-    await this.monthlyDebtDeductionInput.pressSequentially(info.monthlyDebtDeduction);
+    await typeInto(this.monthlyDebtDeductionInput, info.monthlyDebtDeduction);
     await this.appointmentYearSelect.selectOption({ index: 1 });
     await this.appointmentMonthSelect.selectOption({ index: 1 });
-    await this.bankAccountNumberInput.pressSequentially(info.bankAccountNumber);
-    await this.bankBranchInput.pressSequentially(info.bankBranch);
+    await typeInto(this.bankAccountNumberInput, info.bankAccountNumber);
+    await typeInto(this.bankBranchInput, info.bankBranch);
 
     for (const consent of ['#is_consent_refer2', '#confirm_2', '#confirm_4']) {
       await this.page.locator(consent).check();

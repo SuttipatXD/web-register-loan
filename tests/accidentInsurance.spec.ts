@@ -52,7 +52,7 @@ test.describe(`ประกันอุบัติเหตุฟรี (TQM) �
       steps: 'เข้าเมนูหน้าหลัก → กดแบนเนอร์ประกันฟรี → ดูหน้าแนะนำ → กด "ยืนยันรับสิทธิ์ฟรีทันที"',
       expected: 'เห็นแบนเนอร์และขั้นตอน 3 ขั้น (กรอกข้อมูล, ยืนยัน OTP, รับ SMS) และไปหน้า "ข้อมูลส่วนบุคคล"',
     });
-    await page.goto(insurance.urlFor(''), { waitUntil: 'networkidle' });
+    await page.goto(insurance.urlFor(''), { waitUntil: 'load' });
     await page.locator('a[href$="/accident-insurance"]').click();
     await page.waitForURL(/\/portal\/[^/]+\/accident-insurance$/);
 
@@ -65,7 +65,8 @@ test.describe(`ประกันอุบัติเหตุฟรี (TQM) �
     await evidence(page, 'หน้าแนะนำ');
 
     await insurance.startRegistration();
-    await expect(page.getByRole('heading', { name: 'ข้อมูลส่วนบุคคล' })).toBeVisible();
+    // exact: the consent popup's own heading also contains "ข้อมูลส่วนบุคคล".
+    await expect(page.getByRole('heading', { name: 'ข้อมูลส่วนบุคคล', exact: true })).toBeVisible();
     await evidence(page, 'หน้ากรอกข้อมูล');
   });
 
@@ -227,7 +228,8 @@ test.describe(`ประกันอุบัติเหตุฟรี (TQM) �
     await expect(insurance.birthdayInput).toHaveValue('--/--/2540');
     await evidence(page, 'วันเกิดเฉพาะปี');
 
-    await page.reload({ waitUntil: 'networkidle' });
+    await page.reload({ waitUntil: 'load' });
+    await insurance.birthdayInput.waitFor({ state: 'visible' });
     await insurance.fillBirthMonthYear(3, 2540);
     await expect(insurance.birthdayInput).toHaveValue('--/03/2540');
     await evidence(page, 'วันเกิดเฉพาะเดือนและปี');

@@ -10,6 +10,13 @@
     "test:ddpm": "LOAN_GROUP=ddpm playwright test",
     "test:osm": "LOAN_GROUP=osm playwright test",
     "test:apply:osm": "LOAN_GROUP=osm playwright test tests/osmApply.spec.ts",
+    "test:confirm-debit:moih": "LOAN_GROUP=moih playwright test tests/confirmDebit.spec.ts",
+    "test:confirm-debit:ddpm": "LOAN_GROUP=ddpm playwright test tests/confirmDebit.spec.ts",
+    "test:confirm-debit:subdistrict": "LOAN_GROUP=subdistrict playwright test tests/confirmDebit.spec.ts",
+    "test:confirm-debit:rpho": "LOAN_GROUP=rpho playwright test tests/confirmDebit.spec.ts",
+    "test:confirm-debit:rpho_other": "LOAN_GROUP=rpho_other playwright test tests/confirmDebit.spec.ts",
+    "test:confirm-debit:fda": "LOAN_GROUP=fda playwright test tests/confirmDebit.spec.ts",
+    "test:confirm-debit:osm": "LOAN_GROUP=osm playwright test tests/confirmDebit.spec.ts",
     "test:rpho": "LOAN_GROUP=rpho playwright test",
     "test:rpho_other": "LOAN_GROUP=rpho_other playwright test",
     "test:fda": "LOAN_GROUP=fda playwright test",
@@ -71,7 +78,8 @@
     "test:no-passbook:osm": "LOAN_GROUP=osm playwright test tests/noPassbook.spec.ts",
     "test:headed": "playwright test --headed",
     "codegen:register": "playwright codegen https://app-sit.boontermeasycash.com:8443/register/moih",
-    "report": "playwright show-report"
+    "report": "playwright show-report",
+    "test:confirm-debit:all-groups": "for g in moih ddpm subdistrict rpho rpho_other fda osm; do LOAN_GROUP=$g playwright test tests/confirmDebit.spec.ts; done"
   },
   "keywords": [],
   "author": "",
