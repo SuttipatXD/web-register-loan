@@ -6,7 +6,7 @@ import { describeCase } from '../utils/describeCase';
 import { SKIP_NO_PERSONAL_INFO } from '../utils/constants';
 
 /** Groups whose application form has no guarantor section, so there is nothing to confirm. */
-const GROUPS_WITHOUT_GUARANTOR = ['moih'];
+const GROUPS_WITHOUT_GUARANTOR: string[] = [];
 
 test('สมัครสินเชื่อเงินสดสุขใจโดยไม่แนบรูปหน้าสมุดบัญชี แล้วผู้ค้ำยืนยันการค้ำประกัน (ถ้ากลุ่มมีผู้ค้ำ)', async ({ page }) => {
   test.setTimeout(300_000);

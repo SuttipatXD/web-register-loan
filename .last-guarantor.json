@@ -26,5 +26,19 @@
       "primaryPhone": "0993928695",
       "idNumber": "6900004848994"
     }
+  },
+  "moih": {
+    "group": "moih",
+    "menuSlug": "sukjai",
+    "appliedAt": "2026-12-18T04:32:38.075Z",
+    "applicantIdNumber": "8153236834786",
+    "guarantor": {
+      "titlePrefix": "นาย",
+      "firstname": "ผู้ค้ำ",
+      "surname": "ทดสอบ",
+      "dateOfBirth": "01/01/2530",
+      "primaryPhone": "0845331548",
+      "idNumber": "6849276549384"
+    }
   }
 }
