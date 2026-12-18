@@ -31,8 +31,9 @@ export default defineConfig({
   reporter: [['./reporters/conciseReporter.js'], ['html', { open: 'never' }]],
   /* Shared settings for all the projects below. See https://playwright.dev/docs/api/class-testoptions. */
   use: {
-    /* Collect trace when retrying the failed test. See https://playwright.dev/docs/trace-viewer */
-    video: 'on',
+    /* Video of failed tests only: recording every test slows the browsers down when 3 run at once,
+     * which makes SIT steps miss their timing. VIDEO=on records every test (e.g. as UAT evidence). */
+    video: process.env.VIDEO === 'on' ? 'on' : 'retain-on-failure',
     /* Headed Chrome shows a real camera permission prompt on getUserMedia() and waits for a
      * human, which stalls the document-capture step (headless auto-denies). The flow expects
      * the camera to be denied, so deny prompts outright. */

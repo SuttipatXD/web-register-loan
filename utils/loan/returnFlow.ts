@@ -5,7 +5,7 @@ import type { ReturnedDoc } from '../../pages/returnedDocumentsPage';
 import type { KycPhotos } from '../../pages/documentUploadPage';
 import { applyForProduct } from './products';
 import { applyForOsm, confirmOsmGuarantor, applyForOsmInstallment } from './osmApplyFlow';
-import { osmGuarantorPhone } from '../../pages/osmApplyPage';
+import { osmGuarantorPhone, type OsmCashProduct } from '../../pages/osmApplyPage';
 import { currentLoanGroup, getLoanTestData, type LoanProduct } from './testData';
 import { guaranteeDefaults, guaranteeLoanProduct } from './kycTestData';
 import { toGuaranteeConfirmer } from './guaranteeFlow';
@@ -160,6 +160,22 @@ export async function applyOsmProduct(
     if (confirmGuarantor) nameGuarantorForOcr(data);
     const idCard = await drawApplicantCard(browser, data.personalInfo as unknown as IdCardHolder, 'ผู้กู้');
     return applyOsm(page, browser, data, { idCard, selfie: DEFAULT_SELFIE }, confirmGuarantor);
+  }
+  // The other cash loans share the sukjai form; each has its own pages in front of it.
+  const cashProducts: Partial<Record<LoanProduct, OsmCashProduct>> = {
+    kasetSukjai: 'kasetsukjai',
+    landTitleLoan: 'landforcash',
+    carTitleLoan: 'rotleakngern',
+  };
+  const cash = cashProducts[product];
+  if (cash) {
+    if (confirmGuarantor) nameGuarantorForOcr(data);
+    const idCard = await drawApplicantCard(browser, data.personalInfo as unknown as IdCardHolder, 'ผู้กู้');
+    await applyForOsm(page, { data, kycPhotos: { idCard, selfie: DEFAULT_SELFIE }, product: cash });
+    if (confirmGuarantor) {
+      await confirmOsmGuarantor(page, data, await drawApplicantCard(browser, cardHolderOf(data, 'guarantor'), 'ผู้ค้ำ'));
+    }
+    return;
   }
   const categories: Partial<Record<LoanProduct, 'mobile' | 'bnpl' | 'tgf'>> = {
     mobileInstallment: 'mobile',

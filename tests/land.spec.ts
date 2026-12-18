@@ -1,10 +1,12 @@
 import { test } from '@playwright/test';
-import { getLoanTestData } from '../utils/loan/testData';
+import { currentLoanGroup, getLoanTestData } from '../utils/loan/testData';
+import { applyOsmProduct } from '../utils/loan/returnFlow';
 import { applyForProduct } from '../utils/loan/products';
 import { describeCase } from '../utils/describeCase';
 import { SKIP_NO_PERSONAL_INFO, PERSONAL_INFO_PREREQUISITE } from '../utils/constants';
 
 test('สมัครสินเชื่อโฉนดแลกเงิน: สมัครจนได้ผลการสมัคร (ไม่มีขั้นประกัน วงเงินเริ่ม 30,000 บาท)', async ({ page }) => {
+  test.setTimeout(420_000); // Smart อสม. takes longer than the other groups (camera, OCR)
   const data = getLoanTestData('landTitleLoan');
   test.skip(!data, SKIP_NO_PERSONAL_INFO);
   describeCase({
@@ -14,5 +16,7 @@ test('สมัครสินเชื่อโฉนดแลกเงิน: 
     expected: 'ขึ้นหน้าผลการสมัครว่าสมัครสำเร็จ',
   });
 
-  await applyForProduct(page, 'landTitleLoan', data!);
+  // Smart อสม. has its own application pages.
+  if (currentLoanGroup === 'osm') await applyOsmProduct(page, 'landTitleLoan', data!);
+  else await applyForProduct(page, 'landTitleLoan', data!);
 });

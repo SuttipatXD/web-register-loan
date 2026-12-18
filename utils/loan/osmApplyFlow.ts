@@ -1,5 +1,5 @@
 import { test, type Page } from '@playwright/test';
-import { OsmApplyPage, osmGuarantorPhone } from '../../pages/osmApplyPage';
+import { OsmApplyPage, osmGuarantorPhone, type OsmCashProduct } from '../../pages/osmApplyPage';
 import { OsmGuarantorPage } from '../../pages/osmGuarantorPage';
 import type { KycPhotos } from '../../pages/documentUploadPage';
 import type { LoanApplicationData } from './types';
@@ -10,6 +10,8 @@ export interface OsmApplyOptions {
   kycPhotos: Required<KycPhotos>;
   /** How often to attach the selfie when the page warns about it (see OsmApplyPage.attachPhotos). */
   faceAttempts?: number;
+  /** Which cash loan of the app (default เงินสดสุขใจ ทวีคูณ). */
+  product?: OsmCashProduct;
 }
 
 /**
@@ -17,20 +19,22 @@ export interface OsmApplyOptions {
  * terms → personal info + guarantor → consent → details → documents → insurance → OTP.
  * The guarantor is named on the form but confirms separately ("ยินยอมการค้ำประกัน").
  */
-export async function applyForOsm(page: Page, { data, kycPhotos, faceAttempts }: OsmApplyOptions): Promise<void> {
-  const osm = new OsmApplyPage(page);
+export async function applyForOsm(page: Page, { data, kycPhotos, faceAttempts, product }: OsmApplyOptions): Promise<void> {
+  const osm = new OsmApplyPage(page, product);
   await test.step('อสม.: เปิดเมนู → เงื่อนไข', () => osm.openTerms());
   await test.step('อสม.: กรอกข้อมูลผู้กู้และผู้ค้ำ', () => osm.fillPersonalInfo(data));
   await test.step('อสม.: ยินยอมข้อตกลง', () => osm.acceptConsent());
   await test.step('อสม.: กรอกรายละเอียดและส่ง', async () => {
-    await osm.fillDetails(data);
+    // The other cash loans' forms lack some of the sukjai fields (e.g. the bank): skip what is not there.
+    await osm.fillDetails(data, { optionalFields: !!product && product !== 'sukjai' });
     await osm.submitApplication();
   });
   await test.step('อสม.: แนบบัตรและใบหน้า', async () => {
     await osm.skipCamera();
     await osm.attachPhotos(kycPhotos, faceAttempts);
   });
-  await test.step('อสม.: ประกัน + OTP', () => osm.confirmInsuranceAndOtp());
+  // The other cash loans may or may not have the insurance step: confirmOtp does it only when it is there.
+  await test.step('อสม.: ประกัน + OTP', () => (!product || product === 'sukjai' ? osm.confirmInsuranceAndOtp() : osm.confirmOtp()));
 }
 
 /** Smart อสม. installment loan (มือถือ / เครื่องใช้ไฟฟ้า): product first, then the form, photos and OTP. */

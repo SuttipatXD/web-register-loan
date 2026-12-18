@@ -1,4 +1,4 @@
-import { Page, expect, test } from '@playwright/test';
+import { Page, Response, expect, test } from '@playwright/test';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -37,8 +37,50 @@ const toChristianYear = (buddhist: number): number => buddhist - 543;
  * camera is denied, so it moves on by itself) → attach ID card + selfie → insurance → OTP.
  * Verified live on SIT, 15/12/2026. Every step is reached by pressing the buttons on screen.
  */
+export type OsmCashProduct = 'sukjai' | 'kasetsukjai' | 'landforcash' | 'rotleakngern';
+
+/**
+ * The cash loans of the app differ in how they are reached and in the pages in between; their form
+ * (borrower + guarantor, then details) is the same one. Walked live on SIT 18/12/2026.
+ */
+const CASH_PRODUCTS: Record<OsmCashProduct, { banner: string; consent?: string; debtBurdenTable?: boolean }> = {
+  // menu → choose-installment → condition → terms
+  sukjai: { banner: 'choose-installment' },
+  // menu → <slug>/consent (conditions with one checkbox) → form
+  kasetsukjai: { banner: 'category_type=kasetsukjai', consent: 'kasetsukjai/consent' },
+  // menu → land-for-cash/consent → debt-burden-table (example repayment table) → form
+  landforcash: { banner: 'category_type=landforcash', consent: 'land-for-cash/consent', debtBurdenTable: true },
+  // menu → rot-leak-ngern/consent → (example repayment table) → form
+  rotleakngern: { banner: 'category_type=rotleakngern', consent: 'rot-leak-ngern/consent', debtBurdenTable: true },
+};
+
+/** The collateral fields of the land and car loans (selects take the first real option, cascades included). */
+const randomDigits = (n: number): string => String(Math.floor(10 ** (n - 1) + Math.random() * 9 * 10 ** (n - 1)));
+
+/**
+ * A deed can back only one contract: reusing a number is refused ("ไม่สามารถใช้โฉนดนี้ได้ …จดจำนองกับสัญญาอื่นแล้ว"),
+ * so every application gets new numbers.
+ */
+const collateralFields = (product: OsmCashProduct): Record<string, string | undefined> =>
+  COLLATERAL_FIELDS[product]?.() ?? {};
+
+const COLLATERAL_FIELDS: Partial<Record<OsmCashProduct, () => Record<string, string | undefined>>> = {
+  landforcash: () => ({
+    loansecured_type: undefined,
+    deed_no: randomDigits(6),
+    land_no: randomDigits(3),
+    deed_province: '1',
+    deed_amphur: undefined,
+    deed_district: undefined,
+    collateral_type: undefined,
+    deed_address_no: '1',
+    land_owner: undefined,
+  }),
+  rotleakngern: () => ({ car_type: undefined, car_brand: undefined, car_model: undefined, car_reg_yaer: undefined }),
+};
+
 export class OsmApplyPage extends BasePage {
-  constructor(page: Page) {
+  constructor(page: Page, protected readonly product: OsmCashProduct = 'sukjai') {
     super(page);
   }
 
@@ -158,6 +200,7 @@ export class OsmApplyPage extends BasePage {
 
   /** Menu → "สุขใจ ทวีคูณ" → terms page. */
   async openTerms(): Promise<void> {
+    if (this.product !== 'sukjai') return this.openOtherCashProduct();
     // The menu's banners come from the BO and take 5-7 s each; waiting for them ("load") cost ~10 s
     // per case, so wait only for the page itself. The links are waited for by the clicks.
     const ready = { waitUntil: 'domcontentloaded' as const };
@@ -171,11 +214,51 @@ export class OsmApplyPage extends BasePage {
     await this.page.waitForURL(/register-installmentSukjai/, { waitUntil: 'domcontentloaded' });
   }
 
+  /** Menu → the product's conditions page → "ยอมรับเงื่อนไข" → (land: example repayment table) → the form. */
+  protected async openOtherCashProduct(): Promise<void> {
+    const ready = { waitUntil: 'domcontentloaded' as const };
+    const { banner, consent, debtBurdenTable } = CASH_PRODUCTS[this.product];
+    await this.page.goto(OSM_ENTRY, ready);
+    await this.page.locator(`a[href*="${banner}"]`).first().click();
+    // The page behind the banner has a banner of its own leading to the conditions.
+    await this.page.locator(`a[href*="${consent}"]`).first().evaluate((a) => (a as HTMLElement).click());
+    await this.page.waitForURL(new RegExp(consent!), ready);
+    await this.page.locator('#condition').evaluate((box) => (box as HTMLInputElement).checked || (box as HTMLInputElement).click());
+    await this.next().click();
+    if (debtBurdenTable) {
+      await this.page.locator('a[href*="register-installment"]').first().waitFor({ state: 'attached' });
+      await this.page.locator('a[href*="register-installment"]').first().evaluate((a) => (a as HTMLElement).click());
+    }
+    await this.page.waitForURL(/register-installment/, ready);
+  }
+
   /** Part 1: income, borrower, guarantor (required for ทวีคูณ). Ends at the PDPA consent page. */
   async fillPersonalInfo(data: LoanApplicationData): Promise<void> {
     const p = data.personalInfo;
     const g = p.guarantor!;
+    // The land and car forms show no guarantor section (its inputs are on the page, hidden).
+    // sukjai and kasetsukjai have it, but it only appears once the income is typed (the fields below follow that order,
+    // and typing into a hidden field waits for it).
+    const withGuarantor = this.product === 'sukjai' || this.product === 'kasetsukjai';
+    const guarantorFields: Record<string, string | undefined> = withGuarantor
+      ? {
+          guarantorIdNumber: g.idNumber,
+          guarantorTitle: g.titlePrefix,
+          guarantorFirstName: g.firstname,
+          guarantorLastName: g.surname,
+          guarantorBirthday: g.dateOfBirth,
+          guarantorProvince: '1',
+          // The form refuses a guarantor with the borrower's own number.
+          guarantorMobile: osmGuarantorPhone(data),
+          guarantorCareer: OSM_GUARANTOR_CAREER,
+          guarantorOfficeYear: String(toChristianYear(2550)),
+          guarantorOfficeMonth: '1',
+        }
+      : {};
+    // Land and car ask for the credit amount at the top of this part (the sukjai form does it later).
+    const amount = this.product === 'landforcash' || this.product === 'rotleakngern' ? { amount_request: data.desiredCreditAmount } : {};
     await this.setAll({
+      ...amount,
       cusIncomePerMonth: p.monthlyIncome,
       cusIdNumber: p.idNumber,
       cusLaserId: p.idLaserCode,
@@ -184,17 +267,7 @@ export class OsmApplyPage extends BasePage {
       cusLastName: p.surname,
       cusBirthday: p.dateOfBirth,
       cusMobile: p.primaryPhone,
-      guarantorIdNumber: g.idNumber,
-      guarantorTitle: g.titlePrefix,
-      guarantorFirstName: g.firstname,
-      guarantorLastName: g.surname,
-      guarantorBirthday: g.dateOfBirth,
-      guarantorProvince: '1',
-      // The form refuses a guarantor with the borrower's own number.
-      guarantorMobile: osmGuarantorPhone(data),
-      guarantorCareer: OSM_GUARANTOR_CAREER,
-      guarantorOfficeYear: String(toChristianYear(2550)),
-      guarantorOfficeMonth: '1',
+      ...guarantorFields,
     });
     // dispatchEvent: the dialog that opens right away would make a normal click retry against it.
     await this.page.locator('#btn-check-dopa').dispatchEvent('click');
@@ -214,7 +287,7 @@ export class OsmApplyPage extends BasePage {
 
   async acceptConsent(): Promise<void> {
     await new DataConsentPage(this.page).acceptAllAndContinue();
-    await this.page.waitForURL(/register-installmentSukjai.*part=prefill/, { timeout: 60_000, waitUntil: 'domcontentloaded' });
+    await this.page.waitForURL(/register-installment[A-Za-z]*.*part=prefill/, { timeout: 60_000, waitUntil: 'domcontentloaded' });
   }
 
   /** Part 2: address, work, income, bank, referrals, contact and consents. */
@@ -226,6 +299,7 @@ export class OsmApplyPage extends BasePage {
     const fields: Record<string, string | undefined> = {
       recommend_channel: undefined,
       objective_other: 'withdraw_amount',
+      ...collateralFields(this.product),
       cusProvince: '1',
       cusAmphur: undefined,
       cusDistrict: undefined,
@@ -301,20 +375,50 @@ export class OsmApplyPage extends BasePage {
 
   /** "ถัดไป" (#btnGo) → "ท่านรับสาย…" confirmation → "ถัดไป" → ID-card capture. */
   async submitApplication(): Promise<void> {
-    await this.page.locator('#btnGo').click();
-    // It goes straight to the ID-card capture; if a confirmation ("ท่านรับสาย…") comes first, its
-    // own "ถัดไป" is pressed.
-    const confirm = this.page.locator('button:not(#btnGo):not([disabled])').filter({ hasText: /^\s*ถัดไป\s*$/ });
-    await expect
-      .poll(
-        async () => {
-          if (/capture-idcard/.test(this.page.url())) return true;
-          if (await confirm.first().isVisible()) await confirm.first().click({ timeout: 3_000 }).catch(() => {});
-          return false;
-        },
-        { timeout: 60_000, message: 'ส่งใบสมัครแล้วไม่ไปหน้าถ่ายบัตร' },
+    await this.sendAndReachPhotos('#btnGo', /capture-idcard/, /^\s*ถัดไป\s*$/);
+  }
+
+  /**
+   * Presses the send button, then presses the confirmation that may follow ("ท่านรับสาย…" → "ถัดไป"),
+   * until the photo page opens. When SIT refuses the application (e.g. "ท่านทำรายการสำเร็จแล้ว
+   * ไม่สามารถทำรายการใหม่ได้", "ไม่สามารถใช้โฉนดนี้ได้") it fails at once with SIT's own words
+   * instead of waiting out the timeout.
+   */
+  protected async sendAndReachPhotos(sendButton: string, photoPage: RegExp, confirmText: RegExp): Promise<void> {
+    let refusal: string | undefined;
+    const listen = async (response: Response) => {
+      if (response.request().method() !== 'POST' || !/\/api\/loan\/personal\/register-installment/.test(response.url())) return;
+      const body = (await response.json().catch(() => ({}))) as { status?: string; errorDescription?: string };
+      if (body.status === 'N') refusal = body.errorDescription || `ตอบกลับ ${response.status()}`;
+    };
+    this.page.on('response', listen);
+    try {
+      await this.page.locator(sendButton).click();
+      const confirm = this.page.locator(`button:not(${sendButton}):not([disabled])`).filter({ hasText: confirmText });
+      const deadline = Date.now() + 60_000;
+      while (!photoPage.test(this.page.url())) {
+        if (refusal) throw new Error(`SIT ปฏิเสธใบสมัคร: ${refusal}`);
+        if (Date.now() > deadline) throw new Error(`ส่งใบสมัครแล้วไม่ไปหน้าถ่ายบัตร${await this.formNotes()}`);
+        if (await confirm.first().isVisible()) await confirm.first().click({ timeout: 3_000 }).catch(() => {});
+        await this.page.waitForTimeout(500);
+      }
+    } finally {
+      this.page.off('response', listen);
+    }
+  }
+
+  /** The red "กรุณาระบุ…" notes the form still shows, to say why it did not move on. */
+  protected async formNotes(): Promise<string> {
+    const notes = await this.page
+      .locator('.invalid-feedback, .text-danger, .error, label.error')
+      .evaluateAll((els) =>
+        els
+          .filter((e) => (e as HTMLElement).offsetParent && /กรุณาระบุ|กรุณาเลือก|กรุณากรอก/.test(e.textContent ?? ''))
+          .map((e) => (e.textContent ?? '').trim())
+          .slice(0, 12),
       )
-      .toBe(true);
+      .catch(() => [] as string[]);
+    return notes.length ? ` | ช่องที่ฟอร์มยังขอ: ${notes.join(', ')}` : '';
   }
 
   // ---- installment loans (มือถือ / เครื่องใช้ไฟฟ้า), verified live on SIT 16/12/2026 ---------------
@@ -417,18 +521,7 @@ export class OsmApplyPage extends BasePage {
       const box = this.page.locator(`[id="${name}"], [name="${name}"]`).first();
       if (await box.count()) await box.evaluate((b) => (b as HTMLInputElement).checked || (b as HTMLInputElement).click());
     }
-    await this.page.locator('#btn-register-installment').click();
-    const confirm = this.page.locator('button:not(#btn-register-installment):not([disabled])').filter({ hasText: /^\s*(ถัดไป|ยืนยัน)\s*$/ });
-    await expect
-      .poll(
-        async () => {
-          if (/capture-idcard|attach-document/.test(this.page.url())) return true;
-          if (await confirm.first().isVisible()) await confirm.first().click({ timeout: 3_000 }).catch(() => {});
-          return false;
-        },
-        { timeout: 60_000, message: 'ส่งใบสมัครแล้วไม่ไปหน้าถ่ายบัตร' },
-      )
-      .toBe(true);
+    await this.sendAndReachPhotos('#btn-register-installment', /capture-idcard|attach-document/, /^\s*(ถัดไป|ยืนยัน)\s*$/);
   }
 
   /** After the photos: the insurance page when the product has one, then OTP → contract → result. */
@@ -481,8 +574,55 @@ export class OsmApplyPage extends BasePage {
       await warning.getByRole('button', { name: 'ตกลง' }).click();
       await warning.waitFor({ state: 'hidden', timeout: 10_000 });
     }
+    // Land loan: four more documents are required (house registration, deed front and back, the land).
+    for (const id of ['registration_document', 'front_land_title_deed', 'back_land_title_deed', 'land_plot']) {
+      const input = this.page.locator(`#${id}`);
+      if (await input.count()) {
+        await input.setInputFiles(resolve('other.png'));
+        await this.page.waitForTimeout(1_500);
+      }
+    }
     // "ถัดไป" turns on a few seconds after "ตรวจสอบข้อมูลสำเร็จ".
-    await this.page.locator('#btn-submit-pic1').click({ timeout: 60_000 });
+    // (the land and car pages name the button #btn-continue-doc1)
+    await this.page.locator('#btn-submit-pic1, #btn-continue-doc1').first().click({ timeout: 60_000 });
+    // Car loan: a second page asks for the motorcycle's documents (compulsory insurance, tax, registration copy).
+    const carDocs = ['compulsory_motor_insurance', 'copy_tax_payment', 'copy_car_registration'];
+    if (await succeeds(this.page.getByText('ภาพถ่าย พ.ร.บ.').waitFor({ state: 'visible', timeout: 10_000 }))) {
+      for (const id of carDocs) await this.attachDocument(id, resolve('other.png'));
+      // (the page needs a moment after the last upload before "ถัดไป" turns on)
+      await this.next().click({ timeout: 60_000 });
+      // Then a page for the photos of the motorcycle (front, left, right, back), which are not required.
+      if (await succeeds(this.page.getByText('ภาพถ่ายด้านหน้าตรงของรถ').waitFor({ state: 'visible', timeout: 15_000 }))) {
+        await this.next().click({ timeout: 60_000 });
+      }
+      // Last: the chassis number and the mileage, and the consent to the company taking the motorcycle if unpaid.
+      await this.page.getByText('ภาพเลขตัวถัง').waitFor({ state: 'visible', timeout: 15_000 });
+      for (const id of ['VIN_picture', 'mileage_car_picture']) await this.attachDocument(id, resolve('other.png'));
+      await this.page.locator('#is_consent_repossessed_the_car').evaluate((box) => (box as HTMLInputElement).checked || (box as HTMLInputElement).click());
+      await this.page.getByRole('button', { name: 'ยืนยัน', exact: true }).click({ timeout: 60_000 });
+    }
+  }
+
+  /**
+   * Attaches one document and waits for the page to show it ("เปลี่ยนรูปภาพ" appears next to the picture).
+   * The first attach on a page is sometimes lost, so it is tried again (as a new file, the same one sends nothing).
+   */
+  protected async attachDocument(id: string, file: string, attempts = 3): Promise<void> {
+    // The page answers each upload ("att-document"); that answer, not the preview, tells it went through.
+    // The first pick on a page can go unnoticed (its script is not bound yet), so it is repeated as a new file
+    // (the same file sends nothing).
+    for (let attempt = 1; attempt <= attempts; attempt++) {
+      const copy = attempt === 1 ? file : path.join(os.tmpdir(), `doc-${id}-${Date.now()}-${attempt}${path.extname(file)}`);
+      if (attempt > 1) fs.copyFileSync(file, copy);
+      const answered = this.page.waitForResponse((r) => /att-document/.test(r.url()), { timeout: 10_000 }).catch(() => null);
+      await this.page.locator(`#${id}`).setInputFiles(copy);
+      const response = await answered;
+      if (!response) continue;
+      const body = (await response.json().catch(() => ({}))) as { status?: string; errorDescription?: string };
+      if (body.status === 'Y') return;
+      throw new Error(`แนบเอกสาร #${id} ไม่สำเร็จ: ${body.errorDescription ?? response.status()}`);
+    }
+    throw new Error(`แนบเอกสาร #${id}: ระบบไม่ตอบหลังลอง ${attempts} ครั้ง`);
   }
 
   /** Insurance page of the insurer, then the same ending as every loan: OTP → contract → result. */

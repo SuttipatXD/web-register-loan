@@ -438,8 +438,16 @@ export class ApplicationDetailsPage extends BasePage {
         10000
       );
       if (left()) return;
+      // Click again only when the click sent nothing. Once the form went to SIT, a second click only gets
+      // "ท่านทำรายการสำเร็จแล้ว" and can leave the page stuck (seen: rpho, 4 cases in 10 when run in
+      // parallel), so then wait for SIT to move on, however slow.
+      const sent = this.page
+        .waitForRequest((r) => r.method() === 'POST' && ['xhr', 'fetch', 'document'].includes(r.resourceType()), { timeout: 5000 })
+        .then(() => true, () => false);
       await this.nextButton.click({ timeout: 10000 }).catch(() => {});
-      if (await this.leftUrl(startUrl, 15000)) return;
+      if (await sent) {
+        if (await this.leftUrl(startUrl, 60000)) return;
+      } else if (await this.leftUrl(startUrl, 15000)) return;
     }
     throw new Error(
       'ApplicationDetailsPage: "ถัดไป" click did not navigate away after 3 attempts.'

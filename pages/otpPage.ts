@@ -36,12 +36,17 @@ export class OtpPage extends BasePage {
 
     // What the server answered after each press, so a page that does not move on shows why.
     const answers: string[] = [];
+    // Set when the server refuses the code ("ยืนยัน OTP ไม่สำเร็จ"): the page then keeps the button off.
+    let refused = false;
     const record = (r: Response) => {
       const type = r.request().resourceType();
       if (type !== 'xhr' && type !== 'fetch') return;
       const where = new URL(r.url()).pathname;
       r.text()
-        .then((body) => answers.push(`${r.status()} ${where} ${body.replace(/\s+/g, ' ').slice(0, 160)}`))
+        .then((body) => {
+          if (/confirm-otp/.test(where) && /"status"\s*:\s*false/.test(body)) refused = true;
+          answers.push(`${r.status()} ${where} ${body.replace(/\s+/g, ' ').slice(0, 160)}`);
+        })
         .catch(() => answers.push(`${r.status()} ${where}`));
     };
     this.page.on('response', record);
@@ -49,7 +54,19 @@ export class OtpPage extends BasePage {
       // Seen on every application (15/12/2026): the first code typed does not turn the button on,
       // the second does, and the server then answers "ยืนยัน OTP สำเร็จ". So a short check per try
       // (2 s, not 5 s) and up to 4 tries, with the box focused first like a tap would.
+      let reloads = 0;
       for (let attempt = 1; attempt <= 4; attempt++) {
+        // Refused once (seen when tests run in parallel; every test applies with the same phone), the
+        // page never turns the button on again. Opening it again gives this application a new OTP,
+        // which the server then accepts: done at most twice, and noted in the report.
+        if (refused && reloads < 2) {
+          reloads++;
+          refused = false;
+          test.info().annotations.push({ type: 'OTP ถูกปฏิเสธ → เปิดหน้า OTP ใหม่', description: `ครั้งที่ ${reloads} | ${answers.slice(-2).join(' || ')}` });
+          await this.page.reload({ waitUntil: 'domcontentloaded' });
+          await input.waitFor({ state: 'visible', timeout: 30000 });
+          attempt = 1;
+        }
         if (!(await input.isVisible())) return; // an earlier click went through, just slowly
         await input.click();
         await input.fill('');
@@ -65,6 +82,8 @@ export class OtpPage extends BasePage {
           return;
         }
         answers.push(`ครั้งที่ ${attempt}: กดแล้วหน้าไม่ไปต่อ`);
+        // Let the server's answer arrive before deciding whether to open the page again.
+        await this.page.waitForTimeout(500);
       }
       throw new Error(`OTP: กรอกรหัสและกดยืนยันแล้ว 4 ครั้ง หน้ายังไม่ไปต่อ | ${answers.join(' || ')}`.slice(0, 1500));
     } finally {

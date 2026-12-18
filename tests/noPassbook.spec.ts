@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import { PASSBOOK_DOCUMENT } from '../pages/documentUploadPage';
 import { currentLoanGroup, getLoanTestData } from '../utils/loan/testData';
 import { applyForProduct } from '../utils/loan/products';
+import { applyOsmProduct } from '../utils/loan/returnFlow';
 import { describeCase } from '../utils/describeCase';
 import { SKIP_NO_PERSONAL_INFO } from '../utils/constants';
 
@@ -9,7 +10,7 @@ import { SKIP_NO_PERSONAL_INFO } from '../utils/constants';
 const GROUPS_WITHOUT_GUARANTOR: string[] = [];
 
 test('สมัครสินเชื่อเงินสดสุขใจโดยไม่แนบรูปหน้าสมุดบัญชี แล้วผู้ค้ำยืนยันการค้ำประกัน (ถ้ากลุ่มมีผู้ค้ำ)', async ({ page }) => {
-  test.setTimeout(300_000);
+  test.setTimeout(420_000); // Smart อสม. takes longer (camera, OCR, guarantor)
   const data = getLoanTestData('happyTavikoon');
   test.skip(!data, SKIP_NO_PERSONAL_INFO);
   describeCase({
@@ -18,10 +19,15 @@ test('สมัครสินเชื่อเงินสดสุขใจ�
     expected: 'สมัครสำเร็จ และกลุ่มที่มีผู้ค้ำต้องขึ้น "บันทึกข้อมูลผู้ค้ำประกันสำเร็จ"',
   });
 
-  await applyForProduct(page, 'happyTavikoon', data!, {
-    skipDocuments: [PASSBOOK_DOCUMENT],
-    confirmGuarantor: true,
-  });
+  // Smart อสม. has its own pages, and its form never asks for the passbook photo (only ID card + selfie).
+  if (currentLoanGroup === 'osm') {
+    await applyOsmProduct(page, 'happyTavikoon', data!, { confirmGuarantor: true });
+  } else {
+    await applyForProduct(page, 'happyTavikoon', data!, {
+      skipDocuments: [PASSBOOK_DOCUMENT],
+      confirmGuarantor: true,
+    });
+  }
 
   // The flow only notes a missing guarantor section, so check it matches what the group should have:
   // a guarantor section that disappears must fail, not silently skip the confirmation.

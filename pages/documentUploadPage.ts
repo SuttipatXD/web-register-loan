@@ -1,4 +1,4 @@
-import { Page, Locator } from '@playwright/test';
+import { Page, Locator, expect } from '@playwright/test';
 import { BasePage } from './basePage';
 import { pollUntil, succeeds } from '../utils/wait';
 import * as fs from 'fs';
@@ -306,7 +306,10 @@ export class DocumentUploadPage extends BasePage {
         (await possession.count()) &&
         !(await possession.isChecked())
       ) {
-        await possession.check({ force: true });
+        // The box is styled over: a pointer click sometimes does not toggle it ("Clicking the checkbox did
+        // not change its state", seen on car loans). Toggle it the way a tap does, through the box itself.
+        await possession.evaluate((box) => (box as HTMLInputElement).checked || (box as HTMLInputElement).click());
+        await expect(possession, 'ติ๊กยินยอมเอกสารไม่ติด').toBeChecked({ timeout: 5000 });
       }
       // The app may have already redirected on mid-stage (inputs gone) — nothing left to submit.
       if (!(await this.fileInputs.count())) break;

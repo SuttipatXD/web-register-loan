@@ -58,7 +58,9 @@ const applicantOverrides: Partial<Record<LoanProduct, Partial<PersonalInfo>>> =
     applianceLoan: {
       firstname: "เอคือ",
       surname: "อาศิระกุล",
-      idNumber: generateThaiIdNumber(),
+      // No idNumber here: a value set here is drawn once per worker and overrides the fresh one
+      // getPersonalInfo draws per call, so the next test in the worker applied with the same ID
+      // (BeWallet uat-tools: 409 "มีในระบบแล้ว", Confirm Debit TC_004/006/018-01).
       idLaserCode: "JC4187585306",
       // Born 1990-04-01 (พ.ศ. 2533); the full date is picked — no "ไม่ทราบวันที่เกิด" checkbox.
       dateOfBirth: "01/04/2533",
