@@ -4,6 +4,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
+    "clean": "rm -rf playwright-report test-results",
     "test": "playwright test",
     "test:moih": "LOAN_GROUP=moih playwright test",
     "test:subdistrict": "LOAN_GROUP=subdistrict playwright test",
