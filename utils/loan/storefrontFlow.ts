@@ -5,7 +5,8 @@ import { MobileLoanCheckPage } from "../../pages/mobileLoanCheckPage";
 import { DataConsentPage } from "../../pages/dataConsentPage";
 import { ApplicationDetailsPage } from "../../pages/applicationDetailsPage";
 import { PersonalInfo, ApplicationDetails } from "./types";
-import { currentLoanGroup, StorefrontChoice } from "./testData";
+import type { StorefrontChoice } from "./catalog";
+import { currentLoanGroup } from "./testData";
 import { KycPhotos } from "../../pages/documentUploadPage";
 import { attachAndSubmit, confirmOtpAndExpectSuccess, openDocuments } from "./commonSteps";
 import { recordBankChoices } from "./bankChoices";
@@ -14,7 +15,7 @@ export interface StorefrontFlowOptions {
   /** Where the flow starts: a banner on the group landing page, or a product menu page. */
   entry: { landingBannerAlt: string } | { menuSlug: string; bannerAlt: string };
   /**
-   * Pick a product on the storefront list (see getStorefrontChoice in testData.ts); {} takes the
+   * Pick a product on the storefront list (`items` in catalog.ts); {} takes the
    * first product and term. Omit when the product is already fixed (tgf).
    */
   product?: StorefrontChoice;

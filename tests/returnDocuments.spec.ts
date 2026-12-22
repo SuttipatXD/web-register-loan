@@ -6,8 +6,9 @@ import { ReturnedDocumentsPage, type ReturnedDoc } from '../pages/returnedDocume
 import type { KycResults } from '../pages/backOfficePage';
 import { describeCase } from '../utils/describeCase';
 import { IMAGES_DIR } from '../utils/constants';
-import type { LoanProduct } from '../utils/loan/testData';
-import { createReturnedContract, createReturnedPair, readKycResults, type ReturnedContract, type Who } from '../utils/loan/returnFlow';
+import type { LoanProduct } from '../utils/loan/catalog';
+import { createReturnedContract, createReturnedPair, readKycResults, type ReturnedContract } from '../utils/loan/returnFlow';
+import type { Who } from '../utils/loan/applicantCard';
 import { currentLoanGroup } from '../utils/loan/testData';
 
 /**
@@ -185,7 +186,7 @@ test.beforeAll(async ({ request }) => {
 });
 
 
-test.describe(`[${currentLoanGroup}] แนบเอกสารเพิ่มหลังทีม CP ตีกลับ`, () => {
+test.describe(`[${currentLoanGroup}] แนบเอกสารเพิ่มหลังทีม CP ตีกลับ`, { tag: '@return-docs' }, () => {
   // ---------- ตีกลับ 1 สัญญา ใช้ 2 เคส: ดูหน้าจอก่อน แล้วแนบส่งต่อ ----------
   // The display case only reads the page, so the contract it opens is still unsent for the submit case
   // right after it: each pair builds one contract instead of two. A describe in 'default' mode keeps the

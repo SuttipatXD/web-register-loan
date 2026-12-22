@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import * as path from 'path';
 import { drawCardForTest } from '../utils/loan/idCardImage';
 import { KycPhotos } from '../pages/documentUploadPage';
+import { productSpec, type LoanProduct } from '../utils/loan/catalog';
 import { applyForProduct } from '../utils/loan/products';
 import { confirmGuarantee, toGuaranteeConfirmer } from '../utils/loan/guaranteeFlow';
 import { describeCase } from '../utils/describeCase';
@@ -10,9 +11,7 @@ import {
   applicationDetails,
   currentLoanGroup,
   getLoanTestData,
-  loanApplicantNames,
   personalInfo,
-  LoanProduct,
   GUARANTOR_PHONE,
 } from '../utils/loan/testData';
 import {
@@ -118,7 +117,7 @@ async function attachPhoto(name: string, file: string): Promise<void> {
 }
 
 for (const group of kycProductGroups) {
-  test.describe(`[${currentLoanGroup}] ${group.name}`, () => {
+  test.describe(`[${currentLoanGroup}] ${group.name}`, { tag: '@kyc' }, () => {
     for (const kase of group.cases) {
       const scenario = kycScenarios[kase.scenario];
       test(`${kase.id} ${scenario.title} (${testTypeLabel(scenario.testType)})`, async ({ page, browser }) => {
@@ -145,7 +144,7 @@ for (const group of kycProductGroups) {
   });
 }
 
-test.describe(`[${currentLoanGroup}] เมนู ยืนยันการค้ำประกันสินเชื่อ`, () => {
+test.describe(`[${currentLoanGroup}] เมนู ยืนยันการค้ำประกันสินเชื่อ`, { tag: '@kyc' }, () => {
   for (const kase of consentMenuCases) {
     const scenario = kycScenarios[kase.scenario];
     test(`${kase.id} ผู้ค้ำยืนยันการค้ำประกัน: ${scenario.title} (${testTypeLabel(scenario.testType)})`, async ({ page, browser }) => {
@@ -155,7 +154,7 @@ test.describe(`[${currentLoanGroup}] เมนู ยืนยันการค
       describeCase({
         rule: KYC_RULE + ' ผู้ค้ำต้องถูกระบุในสัญญาที่สมัครไว้แล้วและรออยู่ สัญญายืนยันได้ครั้งเดียว จึงต้องสมัครสินเชื่อใหม่ก่อนทุกครั้ง',
         prerequisite: KYC_PREREQUISITE,
-        steps: `สมัคร${loanApplicantNames[guaranteeLoanProduct]}ที่ระบุผู้ค้ำก่อน → ผู้ค้ำกดแบนเนอร์ผู้ค้ำ ใส่เบอร์และเลขบัตร → OTP 123456 → กรอกข้อมูล → แนบรูปชุดทดสอบ: ${scenario.photoDescription} → ยืนยันค้ำประกัน`,
+        steps: `สมัคร${productSpec(guaranteeLoanProduct).applicantName}ที่ระบุผู้ค้ำก่อน → ผู้ค้ำกดแบนเนอร์ผู้ค้ำ ใส่เบอร์และเลขบัตร → OTP 123456 → กรอกข้อมูล → แนบรูปชุดทดสอบ: ${scenario.photoDescription} → ยืนยันค้ำประกัน`,
         expected: `ขึ้นหน้า "บันทึกข้อมูลผู้ค้ำประกันสำเร็จ" ${plainKycResult(scenario)}`,
       });
       const notes = test.info().annotations;
@@ -163,7 +162,7 @@ test.describe(`[${currentLoanGroup}] เมนู ยืนยันการค
       notes.push({
         type: 'ข้อมูลทดสอบ',
         description:
-          `สมัคร ${loanApplicantNames[guaranteeLoanProduct]} ก่อน — ผู้กู้ ${kase.applicant.idNumber}, ` +
+          `สมัคร ${productSpec(guaranteeLoanProduct).applicantName} ก่อน — ผู้กู้ ${kase.applicant.idNumber}, ` +
           `ผู้ค้ำ ${kase.guarantor!.idNumber} / ${kase.guarantor!.phone} (สุ่มเลขบัตรใหม่) แล้วยืนยันการค้ำประกันในนามผู้ค้ำ`,
       });
       const card = scenario.idCardFromApplicant
@@ -180,7 +179,7 @@ test.describe(`[${currentLoanGroup}] เมนู ยืนยันการค
         surname: guaranteeDefaults.surname,
       };
       const loan = { ...base, personalInfo: { ...base.personalInfo, guarantor } };
-      await test.step(`สมัครสินเชื่อ ${loanApplicantNames[guaranteeLoanProduct]} (มีผู้ค้ำ)`, async () => {
+      await test.step(`สมัครสินเชื่อ ${productSpec(guaranteeLoanProduct).applicantName} (มีผู้ค้ำ)`, async () => {
         const applicantCard = await drawCardForTest(browser, loan.personalInfo, { label: 'applicant' });
         // The guarantor's name was changed above.
         await applyForProduct(page, guaranteeLoanProduct, loan, {
@@ -208,7 +207,7 @@ test.describe(`[${currentLoanGroup}] เมนู ยืนยันการค
   }
 });
 
-test.describe(`[${currentLoanGroup}] สมัครสินเชื่อเงินสด`, () => {
+test.describe(`[${currentLoanGroup}] สมัครสินเชื่อเงินสด`, { tag: '@kyc' }, () => {
   // TC_033: applying for the cash loan, the selfie slot gets the very same file as the ID card
   // (same file name). Expected: a warning popup, and the photo isn't accepted in that slot. The
   // application stops there (nothing is submitted), so it doesn't use up a contract.
@@ -230,7 +229,7 @@ test.describe(`[${currentLoanGroup}] สมัครสินเชื่อเ�
     notes.push({ type: 'กลุ่ม', description: currentLoanGroup });
     notes.push({
       type: 'ข้อมูลทดสอบ',
-      description: `สมัคร ${loanApplicantNames[guaranteeLoanProduct]} — ผู้กู้ ${kase.applicant.idNumber} / ${kase.applicant.phone} (สุ่มเลขบัตรใหม่)`,
+      description: `สมัคร ${productSpec(guaranteeLoanProduct).applicantName} — ผู้กู้ ${kase.applicant.idNumber} / ${kase.applicant.phone} (สุ่มเลขบัตรใหม่)`,
     });
     notes.push({ type: 'ผลที่คาด', description: 'มี popup แจ้งเตือน และแนบรูปซ้ำในช่อง "ถ่ายรูปตนเอง" ไม่ได้' });
 

@@ -1,12 +1,12 @@
 import { test, expect } from '@playwright/test';
 import { RegisterPage } from '../pages/registerPage';
 import { currentLoanGroup, getLoanTestData } from '../utils/loan/testData';
-import { applyOsmProduct } from '../utils/loan/returnFlow';
-import { applyForProduct } from '../utils/loan/products';
+import { groupSpec } from '../utils/loan/catalog';
+import { applyLoan } from '../utils/loan/products';
 import { describeCase } from '../utils/describeCase';
 import { SKIP_NO_PERSONAL_INFO, PERSONAL_INFO_PREREQUISITE } from '../utils/constants';
 
-test('เปิดหน้าสมัครสินเชื่อของกลุ่มได้ และหน้าโหลดขึ้นปกติ', async ({ page }) => {
+test('เปิดหน้าสมัครสินเชื่อของกลุ่มได้ และหน้าโหลดขึ้นปกติ', { tag: '@smoke' }, async ({ page }) => {
   describeCase({
     rule: 'หน้าแรกของกลุ่มสินเชื่อ (/register/<กลุ่ม>) ต้องเปิดได้และแสดงเมนูสินเชื่อ',
     steps: 'เปิดหน้า /register/<กลุ่ม> → รอหน้าโหลดเสร็จ',
@@ -22,9 +22,7 @@ test('เปิดหน้าสมัครสินเชื่อของ�
   expect(await registerPage.isPageLoaded()).toBeTruthy();
 });
 
-test('สมัครสินเชื่อเงินสดสุขใจ: ไม่ให้สิทธิ์กล้อง อัปโหลดรูปจากแกลเลอรีจนครบโควต้า สมัครจนสำเร็จ แล้วผู้ค้ำยืนยันการค้ำประกันต่อทันที', async ({
-  page,
-}) => {
+test('สมัครสินเชื่อเงินสดสุขใจ: ไม่ให้สิทธิ์กล้อง อัปโหลดรูปจากแกลเลอรีจนครบโควต้า สมัครจนสำเร็จ แล้วผู้ค้ำยืนยันการค้ำประกันต่อทันที', { tag: ['@smoke', '@apply'] }, async ({ page }) => {
   const data = getLoanTestData('happyTavikoon');
   test.skip(!data, SKIP_NO_PERSONAL_INFO);
   describeCase({
@@ -34,8 +32,7 @@ test('สมัครสินเชื่อเงินสดสุขใจ: 
     expected: 'ขึ้นหน้าผลการสมัครว่าสมัครสำเร็จ แล้วขึ้น "บันทึกข้อมูลผู้ค้ำประกันสำเร็จ" (ถ้าฟอร์มของกลุ่มนั้นไม่มีส่วนผู้ค้ำ จะข้ามการยืนยันผู้ค้ำและระบุไว้ใน annotation)',
   });
 
-  // Smart อสม. has its own application pages, and its guarantor confirms on a separate site: longer.
-  if (currentLoanGroup === 'osm') test.setTimeout(420_000);
-  if (currentLoanGroup === 'osm') await applyOsmProduct(page, 'happyTavikoon', data!, { confirmGuarantor: true });
-  else await applyForProduct(page, 'happyTavikoon', data!, { confirmGuarantor: true });
+  const { timeoutMs } = groupSpec(currentLoanGroup);
+  if (timeoutMs) test.setTimeout(timeoutMs);
+  await applyLoan(page, 'happyTavikoon', data!, { confirmGuarantor: true });
 });

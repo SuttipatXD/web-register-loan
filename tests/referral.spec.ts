@@ -14,7 +14,7 @@ const referralSources = [
 ];
 
 for (const referralSource of referralSources) {
-  test(`สมัครสินเชื่อเงินสดสุขใจ โดยรู้จักสินเชื่อจาก "${referralSource}"`, async ({ page }) => {
+  test(`สมัครสินเชื่อเงินสดสุขใจ โดยรู้จักสินเชื่อจาก "${referralSource}"`, { tag: '@apply' }, async ({ page }) => {
     const data = getLoanTestData('happyTavikoon');
     test.skip(!data, SKIP_NO_PERSONAL_INFO);
     describeCase({

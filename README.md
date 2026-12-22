@@ -9,12 +9,12 @@
 |---|---|---|
 | [tests/register.spec.ts](tests/register.spec.ts) | เปิดหน้าลงทะเบียน | หน้าโหลดสำเร็จ |
 | | สมัครสินเชื่อ **แฮปปี้ทวีคูณ** | เมนู sukjai → เงื่อนไข → ตรวจสอบคุณสมบัติ → PDPA → รายละเอียดใบสมัคร → เอกสาร → ประกัน → OTP → สัญญา → ผลลัพธ์ |
-| [tests/kaset.spec.ts](tests/kaset.spec.ts) | สมัครสินเชื่อ **เกษตรสุขใจ** | เหมือนแฮปปี้ทวีคูณ (เมนู kasetsukjai) |
-| [tests/car.spec.ts](tests/car.spec.ts) | สมัครสินเชื่อ **ทะเบียนรถแลกเงิน** | เมนู rotleakngern → เงื่อนไข → หน้าภาระหนี้ → ฟอร์มมีข้อมูลรถ → เอกสารหลายขั้น (รวมรูปรถ 4 ด้าน, เลขตัวถัง, เลขไมล์ + consent ครอบครองรถ) → ประกัน → OTP → สัญญา |
-| [tests/land.spec.ts](tests/land.spec.ts) | สมัครสินเชื่อ **โฉนดแลกเงิน** | เมนู landforcash → consent ของตัวเอง → หน้าภาระหนี้ → ฟอร์มมีข้อมูลโฉนด (เลขโฉนดสุ่มใหม่ทุกครั้ง) → เอกสาร → OTP → สัญญา (ไม่มีประกัน) |
-| [tests/tanjai.spec.ts](tests/tanjai.spec.ts) | สมัครสินเชื่อ **มือถือทันใจ** | เมนู tgf → storefront consent → ตรวจสอบคุณสมบัติ → PDPA → รายละเอียดใบสมัคร (ไม่มีหน้าเลือกสินค้า เลือกที่ร้านภายหลัง) → เอกสาร → OTP → สัญญา → "ระบบได้รับการสมัครแล้ว" |
-| [tests/appliance.spec.ts](tests/appliance.spec.ts) | สมัครสินเชื่อ **เครื่องใช้ไฟฟ้า** (แบนเนอร์ bnpl) | เหมือนมือถือผ่อนสินค้า แต่เลือกสินค้าเป็นเครื่องใช้ไฟฟ้า ผู้สมัครคือ เอคือ อาศิระกุล (ไม่ทราบวัน/เดือนเกิด ระบุเฉพาะปี) |
-| [tests/mobile.spec.ts](tests/mobile.spec.ts) | สมัครสินเชื่อ **มือถือผ่อนสินค้า** | storefront → ตรวจสอบคุณสมบัติ → PDPA → เลือกสินค้า (Galaxy A17, ผ่อน 24 เดือน) → รายละเอียดใบสมัคร → เอกสาร → OTP → สัญญา → ผลลัพธ์ (ไม่มีขั้นประกัน) |
+| [tests/apply.spec.ts](tests/apply.spec.ts) `@kasetSukjai` | สมัครสินเชื่อ **เกษตรสุขใจ** | เหมือนแฮปปี้ทวีคูณ (เมนู kasetsukjai) |
+| [tests/apply.spec.ts](tests/apply.spec.ts) `@carTitleLoan` | สมัครสินเชื่อ **ทะเบียนรถแลกเงิน** | เมนู rotleakngern → เงื่อนไข → หน้าภาระหนี้ → ฟอร์มมีข้อมูลรถ → เอกสารหลายขั้น (รวมรูปรถ 4 ด้าน, เลขตัวถัง, เลขไมล์ + consent ครอบครองรถ) → ประกัน → OTP → สัญญา |
+| [tests/apply.spec.ts](tests/apply.spec.ts) `@landTitleLoan` | สมัครสินเชื่อ **โฉนดแลกเงิน** | เมนู landforcash → consent ของตัวเอง → หน้าภาระหนี้ → ฟอร์มมีข้อมูลโฉนด (เลขโฉนดสุ่มใหม่ทุกครั้ง) → เอกสาร → OTP → สัญญา (ไม่มีประกัน) |
+| [tests/apply.spec.ts](tests/apply.spec.ts) `@mobileTanjai` | สมัครสินเชื่อ **มือถือทันใจ** | เมนู tgf → storefront consent → ตรวจสอบคุณสมบัติ → PDPA → รายละเอียดใบสมัคร (ไม่มีหน้าเลือกสินค้า เลือกที่ร้านภายหลัง) → เอกสาร → OTP → สัญญา → "ระบบได้รับการสมัครแล้ว" |
+| [tests/apply.spec.ts](tests/apply.spec.ts) `@applianceLoan` | สมัครสินเชื่อ **เครื่องใช้ไฟฟ้า** (แบนเนอร์ bnpl) | เหมือนมือถือผ่อนสินค้า แต่เลือกสินค้าเป็นเครื่องใช้ไฟฟ้า ผู้สมัครคือ เอคือ อาศิระกุล (ไม่ทราบวัน/เดือนเกิด ระบุเฉพาะปี) |
+| [tests/apply.spec.ts](tests/apply.spec.ts) `@mobileInstallment` | สมัครสินเชื่อ **มือถือผ่อนสินค้า** | storefront → ตรวจสอบคุณสมบัติ → PDPA → เลือกสินค้า (Galaxy A17, ผ่อน 24 เดือน) → รายละเอียดใบสมัคร → เอกสาร → OTP → สัญญา → ผลลัพธ์ (ไม่มีขั้นประกัน) |
 | [tests/accidentInsurance.spec.ts](tests/accidentInsurance.spec.ts) | **ประกันอุบัติเหตุฟรี** (CR IT-SV-20260925-03, TQM) กลุ่ม ddpm / moih | หน้าแนะนำ → ฟอร์มข้อมูลส่วนบุคคล + สังกัด + consent (เช็กข้อความ, ไม่มีค่าเลือกไว้ก่อน, ฟอร์มว่าง, ไม่รับสิทธิ์) → OTP → หน้าสำเร็จ (`/portal/<กลุ่ม>/accident-insurance`) |
 
 ## ติดตั้ง
@@ -42,6 +42,7 @@ BASE_URL_OSM=https://app-sit.boontermeasycash.com:8443/register/osm
 
 | คำสั่ง | ความหมาย |
 |---|---|
+| `npm run loan -- <กลุ่ม> [tag]` | คำสั่งกลาง รันกลุ่มใดก็ได้ เช่น `npm run loan -- moih smoke`, `npm run loan -- moih,osm apply`, `npm run loan -- all confirm-debit` (รันทีละกลุ่ม) |
 | `npm run test:moih` | เทสทั้งหมดของกลุ่ม moih |
 | `npm run test:osm` | เทสทั้งหมดของกลุ่ม osm |
 | `npm run test:rpho` / `test:rpho_other` / `test:fda` | เทสทั้งหมดของกลุ่ม rpho / rpho_other / fda |
@@ -56,20 +57,31 @@ BASE_URL_OSM=https://app-sit.boontermeasycash.com:8443/register/osm
 | `npm run check` | ตรวจโค้ด (TypeScript + ESLint) โดยไม่รันเทส ใช้ก่อน commit |
 | `npm run format -- <ไฟล์>` | จัดรูปแบบไฟล์ที่ระบุด้วย Prettier |
 
-ตัวอย่างรันเทสเดียวแบบเห็นหน้าจอ: `LOAN_GROUP=moih npx playwright test tests/mobile.spec.ts --headed`
+ตัวอย่างรันเทสเดียวแบบเห็นหน้าจอ: `npm run loan -- moih mobileInstallment --headed`
 (คำสั่งตั้งตัวแปรนำหน้าแบบนี้ใช้ได้บน macOS/Linux; บน Windows ต้องใช้ `cross-env`)
+
+### Tag
+
+| tag | เคส |
+|---|---|
+| `@smoke` | เปิดหน้าลงทะเบียน + สมัครเงินสดสุขใจ 1 เคส ใช้ตรวจเร็ว |
+| `@apply` | สมัครสินเชื่อทุกแบบ |
+| `@kasetSukjai`, `@carTitleLoan`, ... | สมัครสินเชื่อนั้นอย่างเดียว (ชื่อตาม `utils/loan/catalog.ts`) |
+| `@confirm-debit` / `@return-docs` / `@kyc` / `@guarantor` / `@insurance` | Confirm Debit / แนบเอกสารหลังตีกลับ / ตรวจรูป KYC / ผู้ค้ำยืนยัน / ประกันอุบัติเหตุฟรี |
 
 ## ข้อมูลทดสอบ
 
-อยู่ที่ [utils/loan/testData.ts](utils/loan/testData.ts) ที่เดียว
+ข้อมูลผู้สมัครอยู่ที่ [utils/loan/testData.ts](utils/loan/testData.ts) ส่วนที่ต่างกันตามสินเชื่อและกลุ่มอยู่ที่ [utils/loan/catalog.ts](utils/loan/catalog.ts)
 
-- **ผู้สมัคร:** ชื่อ = ชื่อสินเชื่อ (`loanApplicantNames`) นามสกุล = "ทดสอบ" เช่น "แฮปปี้ทวีคูณ ทดสอบ"
+- **ผู้สมัคร:** ชื่อ = ชื่อสินเชื่อ (`applicantName` ใน catalog.ts) นามสกุล = "ทดสอบ" เช่น "แฮปปี้ทวีคูณ ทดสอบ"
 - **เลขบัตรประชาชน:** สุ่มใหม่ทุกครั้งที่รัน (ผ่าน checksum ฝั่งหน้าเว็บ) จาก [utils/loan/generateThaiId.ts](utils/loan/generateThaiId.ts)
 - **เบอร์โทร / รหัสหลังบัตร / รายได้ / ที่อยู่ / ผู้อ้างอิง:** แก้ได้ในไฟล์เดียวกัน
 - **รูปเอกสาร:** [utils/images/](utils/images/) (`id-card-male.jpeg`, `selfie-male.png`, `supporting-document.png`)
 - ฟังก์ชัน `getPersonalInfo(product)` และ `getHappyTavikoonTestData()` คืน `null` ถ้าข้อมูลผู้สมัครไม่ครบ เทสจะ skip เอง
 
-เพิ่มสินเชื่อใหม่: เพิ่มชื่อใน `LoanProduct`, `loanApplicantNames` และ `creditAmountFor` แล้วเขียนเทสโดยเรียก `applyForLoan(page, { menuSlug, ... })` พร้อม `getLoanTestData('<ชื่อ>')` (ถ้าโฟลว์ต่างจากโฟลว์กลาง ให้เขียนเทสแยกแบบ `mobile.spec.ts`)
+**เพิ่มสินเชื่อใหม่:** เพิ่ม 1 รายการใน `PRODUCTS` ของ [utils/loan/catalog.ts](utils/loan/catalog.ts) (ชื่อ วงเงิน เมนู ขั้นตอนพิเศษ และ `applyCase`) เคสสมัครจะถูกสร้างใน `tests/apply.spec.ts` ให้เอง ถ้าหน้าจอต่างจากที่มีอยู่ ต้องเขียนโฟลว์เพิ่ม
+
+**เขียนเคสใหม่ที่ต้องสมัครก่อน:** เรียก `applyLoan(page, '<สินเชื่อ>', getLoanTestData('<สินเชื่อ>')!)` จาก [utils/loan/products.ts](utils/loan/products.ts) ใช้ได้ทุกกลุ่มรวม อสม. ไม่ต้องแยกเอง
 
 ## โครงสร้างโปรเจกต์
 
@@ -84,6 +96,9 @@ pages/                  Page Object ของแต่ละหน้า
   DocumentUploadPage.ts   อัปโหลดเอกสาร
   InsurancePage.ts / OtpPage.ts / ContractPage.ts / ApplicationResultPage.ts ...
 utils/loan/             ข้อมูลทดสอบ + ตัวสร้างเลขบัตร
+  catalog.ts              ตารางกลางของสินเชื่อทุกตัว และกลุ่มที่ใช้หน้าจอต่างจากปกติ
+  products.ts             applyLoan: จุดเริ่มสมัครจุดเดียว เลือกโฟลว์ตามกลุ่มและสินเชื่อ
+  osmApplyFlow.ts         โฟลว์ของเว็บ Smart อสม.
   applyFlow.ts            โฟลว์สมัครกลาง (ใช้กับ แฮปปี้ทวีคูณ / เกษตรสุขใจ / ทะเบียนรถ / โฉนด)
   storefrontFlow.ts       โฟลว์ storefront (ใช้กับ มือถือผ่อนสินค้า / มือถือทันใจ)
 utils/images/           รูปสำหรับอัปโหลด

@@ -1,8 +1,9 @@
 import { writeFileSync } from 'node:fs';
 import { test, expect, type APIRequestContext, type Browser, type Page } from '@playwright/test';
-import { getLoanTestData, currentLoanGroup, type LoanProduct } from '../utils/loan/testData';
+import { getLoanTestData, currentLoanGroup } from '../utils/loan/testData';
+import { LOAN_PRODUCTS, productSpec, type LoanProduct } from '../utils/loan/catalog';
 import { applyForProduct } from '../utils/loan/products';
-import { applyOsmProduct } from '../utils/loan/returnFlow';
+import { applyOsmProduct } from '../utils/loan/osmApplyFlow';
 import { describeCase } from '../utils/describeCase';
 import { SKIP_NO_PERSONAL_INFO, PERSONAL_INFO_PREREQUISITE } from '../utils/constants';
 import { BewalletUatToolsPage, BewalletBank } from '../pages/bewalletUatToolsPage';
@@ -178,10 +179,8 @@ const PREPARED_ID = {
 };
 
 /**
- * One loan product per group, a different one for each group (อสม. has two: sukjai and tanjai, so
- * tanjai is also run in fda). อสม. gets a product whose application steps are scripted for it (see
- * applyOsmProduct: sukjai, mobile, tanjai, appliance; อสม. runs sukjai and tanjai); kasetsukjai / rotleakngern / landforcash of อสม.
- * are not scripted.
+ * One loan product per group, a different one for each group (อสม. has two, so มือถือทันใจ is also run
+ * in fda). Any other product: CD_PRODUCT, see below.
  */
 const PAIRS: Array<{ group: string; groupName: string; product: LoanProduct; productName: string }> = [
   { group: 'moih', groupName: 'moih', product: 'applianceLoan', productName: 'เครื่องใช้ไฟฟ้า' },
@@ -326,18 +325,9 @@ const scenarios: Scenario[] = [
  * group's own pair(s), e.g. CD_PRODUCT=happyTavikoon LOAN_GROUP=moih. Those cases are numbered
  * `<scenario>-<group>-<product>` (not one of the 80 numbered cases of the UAT sheet).
  */
-const PRODUCT_NAMES: Record<LoanProduct, string> = {
-  happyTavikoon: 'เงินสดสุขใจ',
-  mobileInstallment: 'ผ่อนมือถือ',
-  mobileTanjai: 'มือถือทันใจ',
-  applianceLoan: 'เครื่องใช้ไฟฟ้า',
-  kasetSukjai: 'เกษตรสุขใจ',
-  carTitleLoan: 'ทะเบียนรถแลกเงิน',
-  landTitleLoan: 'โฉนดแลกเงิน',
-};
 const chosenProduct = process.env.CD_PRODUCT as LoanProduct | undefined;
-if (chosenProduct && !(chosenProduct in PRODUCT_NAMES)) {
-  throw new Error(`CD_PRODUCT ต้องเป็นหนึ่งใน: ${Object.keys(PRODUCT_NAMES).join(', ')}`);
+if (chosenProduct && !LOAN_PRODUCTS.includes(chosenProduct)) {
+  throw new Error(`CD_PRODUCT ต้องเป็นหนึ่งใน: ${LOAN_PRODUCTS.join(', ')}`);
 }
 const RUN_PAIRS = chosenProduct
   ? [
@@ -346,7 +336,7 @@ const RUN_PAIRS = chosenProduct
           group: currentLoanGroup,
           groupName: PAIRS.find((p) => p.group === currentLoanGroup)?.groupName ?? currentLoanGroup,
           product: chosenProduct,
-          productName: PRODUCT_NAMES[chosenProduct],
+          productName: productSpec(chosenProduct).label,
         },
         suffix: `${currentLoanGroup}-${chosenProduct}`,
       },
@@ -363,7 +353,7 @@ for (const sc of scenarios) {
       if (pair.group !== currentLoanGroup) return;
       const id = `${sc.id}-${suffix}`;
       const title = `${sc.title} · กลุ่ม ${pair.groupName} · ${pair.productName}`;
-      test(`${id} ${title}`, async ({ page, browser, request }) => {
+      test(`${id} ${title}`, { tag: '@confirm-debit' }, async ({ page, browser, request }) => {
         startCase({ id, title, steps: `${sc.steps} (กลุ่ม ${pair.groupName} ประเภท ${pair.productName})`, expected: sc.expected });
         await withApplied({ page, browser, request }, { ...sc.setup, product: pair.product }, sc.body);
       });

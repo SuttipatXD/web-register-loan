@@ -38,7 +38,7 @@ async function expectBlockedOnForm(page: Page, otp: { count: number }): Promise<
   expect(otp.count).toBe(0);
 }
 
-test.describe(`ประกันอุบัติเหตุฟรี (TQM) กลุ่ม ${currentLoanGroup}`, () => {
+test.describe(`ประกันอุบัติเหตุฟรี (TQM) กลุ่ม ${currentLoanGroup}`, { tag: '@insurance' }, () => {
   let insurance: AccidentInsurancePage;
 
   test.beforeEach(async ({ page }) => {

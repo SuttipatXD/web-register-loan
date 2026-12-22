@@ -2,6 +2,7 @@ import { PersonalInfo, ApplicationDetails, LoanApplicationData } from "./types";
 import type { AccidentInsuranceApplicant } from "../../pages/accidentInsurancePage";
 import { sharedInsuranceInfo } from "./insurance";
 import { generateThaiIdNumber } from "./generateThaiId";
+import { productSpec, type LoanProduct } from "./catalog";
 import { resolveLoanGroup } from "./loanGroup";
 
 /**
@@ -13,7 +14,7 @@ import { resolveLoanGroup } from "./loanGroup";
  */
 export const personalInfo: PersonalInfo = {
   titlePrefix: "นาย",
-  // Overridden per loan product — see loanApplicantNames / getPersonalInfo().
+  // Overridden per loan product — see applicantName in catalog.ts / getPersonalInfo().
   firstname: "ทดสอบ",
   surname: "ทดสอบ",
   dateOfBirth: "01/01/2540",
@@ -26,29 +27,6 @@ export const personalInfo: PersonalInfo = {
 
 /** The phone every test's guarantor uses (different from the borrower's, which the forms require). */
 export const GUARANTOR_PHONE = "0845331548";
-
-/**
- * Each loan test applies under its product's name (firstname) with surname "ทดสอบ", so test
- * applications are easy to tell apart on SIT.
- */
-export type LoanProduct =
-  | "happyTavikoon"
-  | "mobileInstallment"
-  | "mobileTanjai"
-  | "applianceLoan"
-  | "kasetSukjai"
-  | "carTitleLoan"
-  | "landTitleLoan";
-
-export const loanApplicantNames: Record<LoanProduct, string> = {
-  happyTavikoon: "แฮปปี้ทวีคูณ",
-  mobileInstallment: "มือถือผ่อนสินค้า",
-  mobileTanjai: "มือถือทันใจ",
-  applianceLoan: "เครื่องใช้ไฟฟ้า",
-  kasetSukjai: "เกษตรสุขใจ",
-  carTitleLoan: "ทะเบียนรถแลกเงิน",
-  landTitleLoan: "โฉนดแลกเงิน",
-};
 
 /**
  * Products tested with a specific, provided applicant instead of the generated one (the identity
@@ -71,38 +49,6 @@ const applicantOverrides: Partial<Record<LoanProduct, Partial<PersonalInfo>>> =
 
 /** The loan group under test (LOAN_GROUP env var), e.g. "moih", "ddpm"; defaults to "moih". */
 export const currentLoanGroup = resolveLoanGroup();
-
-/**
- * What to pick on the storefront (product list → product detail), per product and loan group.
- * - `itemAlt`: the product image's alt text on the list.
- * - `term`: the installment-term button, e.g. /ผ่อนชำระ 24 เดือน/.
- * Leave a group (or a field) out to take the storefront's default: the first product listed
- * and the first term offered — each group's storefront stocks different items.
- */
-export interface StorefrontChoice {
-  itemAlt?: string;
-  term?: RegExp;
-}
-
-const storefrontChoices: Partial<
-  Record<LoanProduct, Record<string, StorefrontChoice>>
-> = {
-  // No `term` for the phone: SIT now offers it over 36 months only (seen 16/12/2026), so take what is offered.
-  mobileInstallment: {
-    moih: { itemAlt: "Galaxy A17 8/128" },
-  },
-  applianceLoan: {
-    moih: { itemAlt: "LED Smart TV Aconatic 32 นิ้ว", term: /ผ่อนชำระ 24 เดือน/ },
-    ddpm: { itemAlt: "ตู้เย็นสองประตู รุ่น AN-FR112", term: /ผ่อนชำระ 24 เดือน/ },
-  },
-};
-
-/** The storefront choice for `product` in the current loan group; {} means "use the defaults". */
-export function getStorefrontChoice(product: LoanProduct): StorefrontChoice {
-  return storefrontChoices[product]?.[currentLoanGroup] ?? {};
-}
-
-export const desiredCreditAmount = "10000";
 
 export const applicationDetails: ApplicationDetails = {
   homeAddress: {
@@ -147,7 +93,7 @@ export function getPersonalInfo(product: LoanProduct): PersonalInfo | null {
     // A fresh ID per call: tests in the same worker share this module, and SIT rejects a second
     // application for an ID that already applied ("ไม่ผ่านการตรวจสอบ").
     idNumber: generateThaiIdNumber(),
-    firstname: loanApplicantNames[product],
+    firstname: productSpec(product).applicantName,
     surname: "ทดสอบ",
     // The guarantor filled in `personalInfo.guarantor` (also used by tests/guarantorConsent.spec.ts)
     // wins; fields left out, and the whole guarantor when none is filled, fall back to generated ones.
@@ -164,20 +110,6 @@ export function getPersonalInfo(product: LoanProduct): PersonalInfo | null {
   };
 }
 
-/**
- * Credit amount per product — the options differ (e.g. โฉนดแลกเงิน starts at 30,000), so the
- * default 10,000 isn't valid everywhere.
- */
-const creditAmountFor: Record<LoanProduct, string> = {
-  happyTavikoon: desiredCreditAmount,
-  mobileInstallment: desiredCreditAmount,
-  mobileTanjai: desiredCreditAmount,
-  applianceLoan: desiredCreditAmount,
-  kasetSukjai: desiredCreditAmount,
-  carTitleLoan: desiredCreditAmount,
-  landTitleLoan: "30000",
-};
-
 /** Full test data for any loan product using the shared flow; null until personal info is set. */
 export function getLoanTestData(
   product: LoanProduct,
@@ -188,7 +120,7 @@ export function getLoanTestData(
   }
 
   return {
-    desiredCreditAmount: creditAmountFor[product],
+    desiredCreditAmount: productSpec(product).creditAmount,
     personalInfo: info,
     insurance: sharedInsuranceInfo,
     applicationDetails,

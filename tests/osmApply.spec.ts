@@ -1,9 +1,9 @@
 import path from 'path';
 import { test } from '@playwright/test';
 import { currentLoanGroup, getLoanTestData } from '../utils/loan/testData';
-import { applyForOsm } from '../utils/loan/osmApplyFlow';
+import { drawApplicantCard } from '../utils/loan/applicantCard';
+import { applyForOsm, applyOsmProduct } from '../utils/loan/osmApplyFlow';
 import { OSM_APPLY_FORM, readOsmApplyForm } from '../utils/loan/osmApplyForm';
-import { applyOsmProduct, drawApplicantCard } from '../utils/loan/returnFlow';
 import type { IdCardHolder } from '../utils/loan/idCardImage';
 import { describeCase } from '../utils/describeCase';
 import { SKIP_NO_PERSONAL_INFO } from '../utils/constants';
@@ -25,6 +25,7 @@ test(
   useForm
     ? 'สมัครสินเชื่อ Smart อสม. (แฮปปี้ทวีคูณ) ด้วยข้อมูลทดสอบจริงจาก osm-apply.json: สมัครจนขึ้นหน้าสมัครสำเร็จ'
     : 'สมัครสินเชื่อ Smart อสม. (แฮปปี้ทวีคูณ) ด้วยข้อมูลสุ่ม: สมัครจนขึ้นหน้าสมัครสำเร็จ',
+  { tag: '@apply' },
   async ({ page, browser }) => {
     test.skip(currentLoanGroup !== 'osm', 'เฉพาะกลุ่ม Smart อสม. (รันด้วย LOAN_GROUP=osm)');
     page.setDefaultTimeout(90_000);

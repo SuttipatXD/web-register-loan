@@ -1,17 +1,15 @@
-import * as fs from 'fs';
 import { test, type Browser, type Page } from '@playwright/test';
 import { BackOfficePage, type KycResults } from '../../pages/backOfficePage';
 import type { ReturnedDoc } from '../../pages/returnedDocumentsPage';
 import type { KycPhotos } from '../../pages/documentUploadPage';
 import { applyForProduct } from './products';
 import { applyForOsm, confirmOsmGuarantor, applyForOsmInstallment } from './osmApplyFlow';
-import { osmGuarantorPhone, type OsmCashProduct } from '../../pages/osmApplyPage';
-import { currentLoanGroup, getLoanTestData, type LoanProduct } from './testData';
-import { guaranteeDefaults, guaranteeLoanProduct } from './kycTestData';
-import { toGuaranteeConfirmer } from './guaranteeFlow';
-import { drawCardForTest, type IdCardHolder } from './idCardImage';
-
-export type Who = 'borrower' | 'guarantor';
+import { osmGuarantorPhone } from '../../pages/osmApplyPage';
+import { cardHolderOf, DEFAULT_SELFIE, drawApplicantCard, nameGuarantorForOcr, requireBrowser, type Who } from './applicantCard';
+import { productSpec, type LoanProduct } from './catalog';
+import { currentLoanGroup, getLoanTestData } from './testData';
+import { guaranteeLoanProduct } from './kycTestData';
+import type { IdCardHolder } from './idCardImage';
 
 export interface ReturnedContract {
   /** Phone + ID number to log in to the customer portal "แนบเอกสารเพิ่มเติม". */
@@ -32,93 +30,8 @@ type LoanTestData = NonNullable<ReturnType<typeof getLoanTestData>>;
 
 /** Without a limit a missing banner (SIT 502) waits for the whole test timeout. */
 const STEP_TIMEOUT_MS = 90_000;
-/** The portal rejects photos over 2 MB; stay a little under. */
-const PORTAL_MAX_BYTES = 1_900_000;
-const JPEG_QUALITIES = [0.85, 0.75, 0.65, 0.55];
-/** Photo the system keeps as the face when a test does not pick another one. */
-const DEFAULT_SELFIE = 'selfie-male.png';
-
 export const canReturnInBackOffice = (): boolean =>
   Boolean(process.env.BO_USERNAME && process.env.BO_PASSWORD);
-
-// ---------------------------------------------------------------------------------------------
-// ID card photos that print the applicant's own details
-// ---------------------------------------------------------------------------------------------
-
-/** Re-encodes `file` at the same resolution with more compression until it fits the portal limit. */
-async function compressToFit(browser: Browser, file: string): Promise<void> {
-  const context = await browser.newContext();
-  try {
-    const page = await context.newPage();
-    const dataUrl = await page.evaluate(
-      async ({ src, qualities, maxBytes }) => {
-        const img = new Image();
-        img.src = src;
-        await img.decode();
-        // Full resolution on purpose: OCR confidence drops when the card is scaled down.
-        const canvas = document.createElement('canvas');
-        canvas.width = img.naturalWidth;
-        canvas.height = img.naturalHeight;
-        canvas.getContext('2d')!.drawImage(img, 0, 0);
-        let url = '';
-        for (const quality of qualities) {
-          url = canvas.toDataURL('image/jpeg', quality);
-          if (url.length * 0.75 < maxBytes) break;
-        }
-        return url;
-      },
-      {
-        src: `data:image/jpeg;base64,${fs.readFileSync(file).toString('base64')}`,
-        qualities: JPEG_QUALITIES,
-        maxBytes: PORTAL_MAX_BYTES - 100_000,
-      },
-    );
-    fs.writeFileSync(file, Buffer.from(dataUrl.split(',')[1], 'base64'));
-  } finally {
-    await context.close();
-  }
-}
-
-/**
- * Draws a clear ID card printing the applicant's own number, name and date of birth (the OCR check
- * compares them with what was typed), small enough for the portal's 2 MB limit.
- */
-export async function drawApplicantCard(browser: Browser, holder: IdCardHolder, label?: string): Promise<string> {
-  const file = await drawCardForTest(browser, holder, { label });
-  if (fs.statSync(file).size > PORTAL_MAX_BYTES) await compressToFit(browser, file);
-  return file;
-}
-
-/**
- * The default guarantor name "ผู้ค้ำ" has stacked marks that OCR reads back in another character
- * order ("ชื่อไม่ตรงกับที่กรอก"), so the guarantor is filled in with the form's default name instead.
- */
-function nameGuarantorForOcr(data: LoanTestData): void {
-  data.personalInfo.guarantor = {
-    ...data.personalInfo.guarantor!,
-    firstname: guaranteeDefaults.firstname,
-    surname: guaranteeDefaults.surname,
-  };
-}
-
-/** The details as the form shows them: the borrower's own, or the guarantor's with the form's defaults. */
-function cardHolderOf(data: LoanTestData, who: Who): IdCardHolder {
-  if (who === 'borrower') return data.personalInfo as unknown as IdCardHolder;
-  const confirmer = toGuaranteeConfirmer(data.personalInfo.guarantor!);
-  return {
-    idNumber: confirmer.idNumber,
-    titlePrefix: confirmer.titlePrefix,
-    firstname: guaranteeDefaults.firstname,
-    surname: guaranteeDefaults.surname,
-    dateOfBirth: confirmer.dateOfBirth,
-  };
-}
-
-function requireBrowser(page: Page, caller: string): Browser {
-  const browser = page.context().browser();
-  if (!browser) throw new Error(`${caller} needs a browser to draw the ID card in`);
-  return browser;
-}
 
 /**
  * What to apply with. The card photo prints what the form is filled with (else the OCR check fails
@@ -141,51 +54,6 @@ async function applyOsm(page: Page, browser: Browser, data: LoanTestData, kycPho
   if (withGuarantor) {
     await confirmOsmGuarantor(page, data, await drawApplicantCard(browser, cardHolderOf(data, 'guarantor'), 'ผู้ค้ำ'));
   }
-}
-
-/**
- * A plain application on the Smart อสม. site, for the shared product tests (register, mobile, ...):
- * อสม. has its own pages, not /menu/<slug> or the storefront banners. The ID card prints the
- * applicant's own details (OCR). `confirmGuarantor`: the guarantor then confirms right away
- * (เงินสดสุขใจ only, the installment loans have no guarantor).
- */
-export async function applyOsmProduct(
-  page: Page,
-  product: LoanProduct,
-  data: LoanTestData,
-  { confirmGuarantor = false }: { confirmGuarantor?: boolean } = {},
-): Promise<void> {
-  const browser = requireBrowser(page, 'applyOsmProduct');
-  if (product === 'happyTavikoon') {
-    if (confirmGuarantor) nameGuarantorForOcr(data);
-    const idCard = await drawApplicantCard(browser, data.personalInfo as unknown as IdCardHolder, 'ผู้กู้');
-    return applyOsm(page, browser, data, { idCard, selfie: DEFAULT_SELFIE }, confirmGuarantor);
-  }
-  // The other cash loans share the sukjai form; each has its own pages in front of it.
-  const cashProducts: Partial<Record<LoanProduct, OsmCashProduct>> = {
-    kasetSukjai: 'kasetsukjai',
-    landTitleLoan: 'landforcash',
-    carTitleLoan: 'rotleakngern',
-  };
-  const cash = cashProducts[product];
-  if (cash) {
-    if (confirmGuarantor) nameGuarantorForOcr(data);
-    const idCard = await drawApplicantCard(browser, data.personalInfo as unknown as IdCardHolder, 'ผู้กู้');
-    await applyForOsm(page, { data, kycPhotos: { idCard, selfie: DEFAULT_SELFIE }, product: cash });
-    if (confirmGuarantor) {
-      await confirmOsmGuarantor(page, data, await drawApplicantCard(browser, cardHolderOf(data, 'guarantor'), 'ผู้ค้ำ'));
-    }
-    return;
-  }
-  const categories: Partial<Record<LoanProduct, 'mobile' | 'bnpl' | 'tgf'>> = {
-    mobileInstallment: 'mobile',
-    applianceLoan: 'bnpl',
-    mobileTanjai: 'tgf',
-  };
-  const category = categories[product];
-  if (!category) throw new Error(`สคริปต์ยังไม่รองรับ ${product} ของกลุ่ม อสม.`);
-  const idCard = await drawApplicantCard(browser, data.personalInfo as unknown as IdCardHolder, 'ผู้กู้');
-  return applyForOsmInstallment(page, { data, kycPhotos: { idCard, selfie: DEFAULT_SELFIE }, category });
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -225,8 +93,9 @@ export async function createReturnedContract(
     const overrides = await applyOverrides(browser, d, who === 'guarantor', photos?.selfie);
     // The Smart อสม. site has its own pages; the rest of the journey and its results are the same.
     if (isOsm && loanProduct) {
-      const category = loanProduct === 'mobileInstallment' ? 'mobile' : loanProduct === 'mobileTanjai' ? 'tgf' : 'bnpl';
-      return applyForOsmInstallment(page, { data: d, kycPhotos: overrides.kycPhotos, category });
+      const flow = productSpec(loanProduct).osm;
+      if (flow.kind !== 'installment') throw new Error(`createReturnedContract: อสม. รองรับเฉพาะสินเชื่อผ่อนสินค้า ไม่ใช่ ${loanProduct}`);
+      return applyForOsmInstallment(page, { data: d, kycPhotos: overrides.kycPhotos, category: flow.category });
     }
     if (isOsm) return applyOsm(page, browser, d, overrides.kycPhotos, who === 'guarantor');
     return applyForProduct(page, product, d, overrides as never);

@@ -2,6 +2,8 @@ import { test, type Page } from '@playwright/test';
 import { OsmApplyPage, osmGuarantorPhone, type OsmCashProduct } from '../../pages/osmApplyPage';
 import { OsmGuarantorPage } from '../../pages/osmGuarantorPage';
 import type { KycPhotos } from '../../pages/documentUploadPage';
+import { cardHolderOf, DEFAULT_SELFIE, drawApplicantCard, nameGuarantorForOcr, requireBrowser } from './applicantCard';
+import { productSpec, type LoanProduct } from './catalog';
 import type { LoanApplicationData } from './types';
 
 export interface OsmApplyOptions {
@@ -82,4 +84,27 @@ export async function confirmOsmGuarantor(page: Page, data: LoanApplicationData,
     const end = await guarantor.confirmToEnd();
     if (!/สำเร็จ/.test(end)) throw new Error(`ผู้ค้ำยืนยันไม่สำเร็จ: ${end.slice(0, 120)}`);
   });
+}
+
+/**
+ * A plain application for any product on the Smart อสม. site. The ID card prints the applicant's own
+ * details (OCR). `confirmGuarantor`: the guarantor then confirms right away (cash loans with a
+ * guarantor only; the installment loans have none).
+ */
+export async function applyOsmProduct(
+  page: Page,
+  product: LoanProduct,
+  data: LoanApplicationData,
+  { confirmGuarantor = false }: { confirmGuarantor?: boolean } = {},
+): Promise<void> {
+  const browser = requireBrowser(page, 'applyOsmProduct');
+  const flow = productSpec(product).osm;
+  if (flow.kind === 'cash' && confirmGuarantor) nameGuarantorForOcr(data);
+  const kycPhotos = { idCard: await drawApplicantCard(browser, cardHolderOf(data, 'borrower'), 'ผู้กู้'), selfie: DEFAULT_SELFIE };
+
+  if (flow.kind === 'installment') return applyForOsmInstallment(page, { data, kycPhotos, category: flow.category });
+  await applyForOsm(page, { data, kycPhotos, product: flow.product });
+  if (confirmGuarantor) {
+    await confirmOsmGuarantor(page, data, await drawApplicantCard(browser, cardHolderOf(data, 'guarantor'), 'ผู้ค้ำ'));
+  }
 }

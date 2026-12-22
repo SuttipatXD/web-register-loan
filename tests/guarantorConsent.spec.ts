@@ -19,7 +19,7 @@ test.describe.configure({ mode: 'default', timeout: 240_000 });
 // Guarantor's KYC photos: scenario A (everything passes), so only the consent flow is under test.
 const scenario = kycScenarios.A;
 
-test(`[${currentLoanGroup}] ผู้ค้ำยืนยันการค้ำประกันสินเชื่อได้สำเร็จ ด้วยผู้ค้ำจาก testData หรือจากการสมัครสินเชื่อล่าสุด`, async ({ page }) => {
+test(`[${currentLoanGroup}] ผู้ค้ำยืนยันการค้ำประกันสินเชื่อได้สำเร็จ ด้วยผู้ค้ำจาก testData หรือจากการสมัครสินเชื่อล่าสุด`, { tag: '@guarantor' }, async ({ page }) => {
   // A guarantor filled in testData wins; otherwise the one named in the latest loan application that succeeded.
   const filled = personalInfo.guarantor?.idNumber && personalInfo.guarantor?.primaryPhone ? personalInfo.guarantor : undefined;
   const last = filled ? null : loadLastGuarantor(currentLoanGroup);

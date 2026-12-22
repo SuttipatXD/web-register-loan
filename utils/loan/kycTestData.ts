@@ -1,7 +1,8 @@
 import * as fs from "fs";
 import * as path from "path";
 import { KycPhotos } from "../../pages/documentUploadPage";
-import { currentLoanGroup, GUARANTOR_PHONE, LoanProduct, personalInfo } from "./testData";
+import type { LoanProduct } from "./catalog";
+import { currentLoanGroup, GUARANTOR_PHONE, personalInfo } from "./testData";
 import { generateThaiIdNumber } from "./generateThaiId";
 import { IMAGES_DIR, SIT_OTP } from "../constants";
 
