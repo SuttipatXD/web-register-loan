@@ -22,7 +22,7 @@ export class OtpPage extends BasePage {
   /**
    * Types the code and confirms. The page can ignore a code typed before its own script is ready
    * (the button then stays disabled, or a click does nothing), so: wait for the reference line
-   * ("Ref : …") that shows the page is ready, check the button really turned on, and if the page
+   * ("Ref : …", on some pages "REF : …") that shows the page is ready, check the button really turned on, and if the page
    * has not moved on a few seconds after the click, type and press again (up to 3 times).
    */
   async enterCodeAndConfirm(code: string): Promise<void> {
@@ -30,7 +30,7 @@ export class OtpPage extends BasePage {
     // until it has a value.
     const input = this.page.getByRole('textbox', { name: 'ใส่รหัส OTP' });
     await input.waitFor({ state: 'visible', timeout: 30000 });
-    await this.page.getByText(/Ref\s*:/).first().waitFor({ state: 'visible', timeout: 10000 }).catch(() => {});
+    await this.page.getByText(/Ref\s*:/i).first().waitFor({ state: 'visible', timeout: 10000 }).catch(() => {});
     // Smart อสม. gives the button an id; the role+name works on the other sites.
     const button = this.page.locator('#nextStep').or(this.confirmButton).first();
 

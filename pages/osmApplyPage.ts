@@ -273,7 +273,13 @@ export class OsmApplyPage extends BasePage {
     // dispatchEvent: the dialog that opens right away would make a normal click retry against it.
     await this.page.locator('#btn-check-dopa').dispatchEvent('click');
     // "เพื่อการสมัครที่สมบูรณ์ กรุณาแจ้งผู้ค้ำประกัน…"
-    await succeeds(this.page.getByRole('button', { name: 'รับทราบ' }).waitFor({ state: 'visible', timeout: 15_000 }));
+    // It does not always come: the page may go straight on to the consent, so wait for whichever is first.
+    await succeeds(
+      Promise.race([
+        this.page.getByRole('button', { name: 'รับทราบ' }).waitFor({ state: 'visible', timeout: 15_000 }),
+        this.page.waitForURL(/\/loan\/consent/, { timeout: 15_000, waitUntil: 'domcontentloaded' }),
+      ]),
+    );
     await this.dismissNotice();
     // SIT checks the borrower against the อสม. register; a refusal stays on this page as a dialog.
     const refused = this.page.getByText(/ไม่สามารถตรวจสอบข้อมูล/).filter({ visible: true }).first();
@@ -286,8 +292,21 @@ export class OsmApplyPage extends BasePage {
   }
 
 
-  async acceptConsent(): Promise<void> {
+  /**
+   * Accepts the consent page once its loading cover is gone. "ถัดไป" there notes "consent given" in the
+   * browser (sessionStorage afterConsent) and the next page opens part 2 only when it finds that note.
+   * The page clears the note 1 s after opening, at the moment it lifts the cover (#loading), so a press
+   * before that is lost and the form comes back at part 1, empty (seen on the land loan, 22/12/2026).
+   */
+  protected async consentToAll(): Promise<void> {
+    if (await this.page.locator('#loading').count()) {
+      await this.page.locator('#loading.d-none').waitFor({ state: 'attached', timeout: 30_000 });
+    }
     await new DataConsentPage(this.page).acceptAllAndContinue();
+  }
+
+  async acceptConsent(): Promise<void> {
+    await this.consentToAll();
     await this.page.waitForURL(/register-installment[A-Za-z]*.*part=prefill/, { timeout: 60_000, waitUntil: 'domcontentloaded' });
   }
 
@@ -461,7 +480,7 @@ export class OsmApplyPage extends BasePage {
     await this.set('side_job_select', 'เงินเดือน');
     await this.page.locator('#btn-verify-data').click();
     await this.page.waitForURL(/\/loan\/consent/, { timeout: 60_000, ...ready });
-    await new DataConsentPage(this.page).acceptAllAndContinue();
+    await this.consentToAll();
 
     // มือถือทันใจ has its product fixed: no product list, straight to the form.
     if (category !== 'tgf') await this.pickFirstProduct(category);
@@ -532,7 +551,7 @@ export class OsmApplyPage extends BasePage {
     const otp = this.page.getByRole('textbox', { name: 'ใส่รหัส OTP' });
     await insurance.or(otp).first().waitFor({ timeout: 60_000 });
     if (await insurance.isVisible()) await new InsurancePage(this.page).confirmInsurance();
-    await confirmOtpAndExpectSuccess(this.page);
+    await confirmOtpAndExpectSuccess(this.page, { hasPdfLink: false });
   }
 
   /**
@@ -544,7 +563,10 @@ export class OsmApplyPage extends BasePage {
     const ok = this.page.getByRole('button', { name: 'ตกลง' });
     for (let attempt = 0; attempt < 6 && !/attach-document/.test(this.page.url()); attempt++) {
       if (await start.isVisible()) await start.click();
-      if (await succeeds(ok.waitFor({ state: 'visible', timeout: 3_000 }))) await ok.click();
+      // The popup, or the upload page itself once the popup has been seen often enough.
+      const reached = this.page.waitForURL(/attach-document/, { timeout: 3_000, waitUntil: 'domcontentloaded' }).then(() => 'upload');
+      const refused = ok.waitFor({ state: 'visible', timeout: 3_000 }).then(() => 'popup');
+      if ((await Promise.any([reached, refused]).catch(() => 'neither')) === 'popup') await ok.click();
       await this.page.waitForTimeout(500);
     }
     await this.page.waitForURL(/attach-document/, { timeout: 15_000, waitUntil: 'domcontentloaded' });
@@ -578,18 +600,15 @@ export class OsmApplyPage extends BasePage {
     }
     // Land loan: four more documents are required (house registration, deed front and back, the land).
     for (const id of ['registration_document', 'front_land_title_deed', 'back_land_title_deed', 'land_plot']) {
-      const input = this.page.locator(`#${id}`);
-      if (await input.count()) {
-        await input.setInputFiles(resolve('supporting-document.png'));
-        await this.page.waitForTimeout(1_500);
-      }
+      if (await this.page.locator(`#${id}`).count()) await this.attachDocument(id, resolve('supporting-document.png'));
     }
     // "ถัดไป" turns on a few seconds after "ตรวจสอบข้อมูลสำเร็จ".
     // (the land and car pages name the button #btn-continue-doc1)
     await this.page.locator('#btn-submit-pic1, #btn-continue-doc1').first().click({ timeout: 60_000 });
     // Car loan: a second page asks for the motorcycle's documents (compulsory insurance, tax, registration copy).
     const carDocs = ['compulsory_motor_insurance', 'copy_tax_payment', 'copy_car_registration'];
-    if (await succeeds(this.page.getByText('ภาพถ่าย พ.ร.บ.').waitFor({ state: 'visible', timeout: 10_000 }))) {
+    if (this.product === 'rotleakngern') {
+      await this.page.getByText('ภาพถ่าย พ.ร.บ.').waitFor({ state: 'visible', timeout: 30_000 });
       const chassisNumber = this.page.getByText('ภาพเลขตัวถัง');
       for (const id of carDocs) await this.attachDocument(id, resolve('supporting-document.png'));
       // (the page needs a moment after the last upload before "ถัดไป" turns on)
@@ -635,6 +654,6 @@ export class OsmApplyPage extends BasePage {
   /** Insurance page of the insurer, then the same ending as every loan: OTP → contract → result. */
   async confirmInsuranceAndOtp(): Promise<void> {
     await new InsurancePage(this.page).confirmInsurance();
-    await confirmOtpAndExpectSuccess(this.page);
+    await confirmOtpAndExpectSuccess(this.page, { hasPdfLink: false });
   }
 }

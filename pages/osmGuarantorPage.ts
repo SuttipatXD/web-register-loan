@@ -1,6 +1,5 @@
 import { Page } from '@playwright/test';
 import { OsmApplyPage } from './osmApplyPage';
-import { DataConsentPage } from './dataConsentPage';
 import { OtpPage } from './otpPage';
 import { SIT_OTP } from '../utils/constants';
 import type { GuarantorInfo, LoanApplicationData } from '../utils/loan/types';
@@ -55,7 +54,7 @@ export class OsmGuarantorPage extends OsmApplyPage {
   }
 
   async acceptConsent(): Promise<void> {
-    await new DataConsentPage(this.page).acceptAllAndContinue();
+    await this.consentToAll();
     await this.page.waitForURL(/register-guarantor.*part=prefill/, { timeout: 60_000, waitUntil: 'domcontentloaded' });
   }
 
@@ -69,11 +68,15 @@ export class OsmGuarantorPage extends OsmApplyPage {
     const done = this.page.getByText(/บันทึก\s*ข้อมูลผู้ค้ำประกัน\s*สำเร็จ/).first();
     for (let step = 0; step < 6; step++) {
       if (await done.isVisible()) break;
-      if (await otp.isVisible()) await new OtpPage(this.page).enterCodeAndConfirm(SIT_OTP);
-      else if (/loan-guarantee\/preview/.test(this.page.url())) await this.next().click();
-      else break;
-      // Wait for what comes next (the OTP box or the "saved" message) rather than a fixed 3 s.
-      await done.or(otp).first().waitFor({ state: 'visible', timeout: 30_000 }).catch(() => {});
+      // After each press, wait for what comes next rather than a fixed time: the OTP is followed by the
+      // contract preview once more ("ถัดไป"), the preview by the OTP box or the "saved" message.
+      if (await otp.isVisible()) {
+        await new OtpPage(this.page).enterCodeAndConfirm(SIT_OTP);
+        await done.or(this.next()).first().waitFor({ state: 'visible', timeout: 30_000 }).catch(() => {});
+      } else if (/loan-guarantee\/preview/.test(this.page.url())) {
+        await this.next().click();
+        await done.or(otp).first().waitFor({ state: 'visible', timeout: 30_000 }).catch(() => {});
+      } else break;
     }
     return (await this.page.locator('body').innerText()).replace(/\s+/g, ' ').trim();
   }

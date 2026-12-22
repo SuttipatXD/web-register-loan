@@ -12,7 +12,16 @@ export class ContractPage extends BasePage {
     this.nextButton = page.getByRole('button', { name: /ถัดไป/ });
   }
 
-  async continue(): Promise<void> {
+  /** `hasPdfLink: false` for a site whose contract page never has the link, so it is not waited for. */
+  async continue({ hasPdfLink = true } = {}): Promise<void> {
+    if (!hasPdfLink) {
+      const startUrl = this.page.url();
+      await this.nextButton.click();
+      // Pressed before the page listens, nothing happens: press once more. The next page can take
+      // several seconds, so give it plenty of time before that.
+      if (!(await this.leftUrl(startUrl, 20_000))) await this.nextButton.click();
+      return;
+    }
     // Some groups (e.g. subdistrict) render the contract page without the PDF link, so it is
     // only given a chance to show up rather than required.
     await this.downloadLink.waitFor({ state: 'visible', timeout: 10000 }).catch(() => {});

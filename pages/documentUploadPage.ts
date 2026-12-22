@@ -130,8 +130,10 @@ export class DocumentUploadPage extends BasePage {
       // After "ตกลง" the app takes the customer to the document checklist on its own, a moment
       // later (seen 15/12/2026: ~0.5-1 s after the dismiss). waitForLoadState('networkidle') returns
       // at once on a loaded page, so the loop used to press "เริ่มถ่ายภาพ" again within 0.2 s and
-      // never let that happen (8 attempts in 1.4 s, then "checklist never appeared"). Wait for it.
-      if (await succeeds(this.fileInputs.first().waitFor({ state: 'attached', timeout: 10000 }))) return;
+      // never let that happen (8 attempts in 1.4 s, then "checklist never appeared"). Wait for it, but
+      // not long: the first refusal always stays on the camera page (11 of 11 on 22/12/2026), and when
+      // the checklist does come it takes under 1 s.
+      if (await succeeds(this.fileInputs.first().waitFor({ state: 'attached', timeout: 3000 }))) return;
     }
     if (!(await this.fileInputs.count())) {
       throw new Error(`Document checklist never appeared after ${maxAttempts} camera-dismiss attempts.`);

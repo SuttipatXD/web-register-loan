@@ -23,8 +23,8 @@ export async function attachAndSubmit(
 }
 
 /** OTP → contract → result: the end of every loan application. */
-export async function confirmOtpAndExpectSuccess(page: Page): Promise<void> {
+export async function confirmOtpAndExpectSuccess(page: Page, contract: { hasPdfLink?: boolean } = {}): Promise<void> {
   await new OtpPage(page).enterCodeAndConfirm(SIT_OTP);
-  await new ContractPage(page).continue();
+  await new ContractPage(page).continue(contract);
   expect(await new ApplicationResultPage(page).isSuccess()).toBeTruthy();
 }
