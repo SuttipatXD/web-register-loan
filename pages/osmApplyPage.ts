@@ -117,6 +117,14 @@ export class OsmApplyPage extends BasePage {
       // list (district after province) fills in a moment after its parent.
       const choices = () => el.locator('option:not([value=""])').count();
       await expect.poll(choices, { timeout: 20_000, message: `ช่อง #${id} ไม่มีตัวเลือกให้เลือก` }).toBeGreaterThan(0);
+      // SIT fills in the ID's previous application. When that occupation has no workplace list (e.g. กำนัน) the
+      // page hides this field and never shows it again, though it does load the new occupation's list and pick
+      // its first entry (seen on TC_005-07, 22/12/2026). A person can only go on with that value, so do the same.
+      if (id === 'cusOfficename' && !(await el.isVisible())) {
+        await expect(el, 'ช่องชื่อสถานที่ทำงานถูกซ่อนและยังไม่มีค่า').not.toHaveValue('');
+        test.info().annotations.push({ type: 'ช่องชื่อสถานที่ทำงานถูกซ่อน', description: `ใช้ค่าที่หน้าเว็บเลือกให้: ${await el.inputValue()}` });
+        return;
+      }
       if ((await el.locator('option').count()) === 1) return;
       if (value && (await el.locator(`option[value="${value}"]`).count())) await el.selectOption(value);
       else await el.selectOption({ index: 1 });
