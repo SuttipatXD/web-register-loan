@@ -114,6 +114,6 @@ export function readOsmApplyForm(): OsmApplyForm | null {
   return {
     data,
     idCard: photo(form.รูป?.รูปบัตรประชาชนผู้กู้),
-    selfie: photo(form.รูป?.รูปใบหน้าผู้กู้) ?? 'face.png',
+    selfie: photo(form.รูป?.รูปใบหน้าผู้กู้) ?? 'selfie-male.png',
   };
 }

@@ -34,9 +34,9 @@ export interface KycScenario {
 }
 
 /**
- * Photos per scenario. The kyc/ files are derived from idCard2.jpeg / face.png / face3.png:
- * idCard-blurry = the card blurred until unreadable, selfie-two-people = face.png + face3.png
- * side by side, selfie-reflection = face.png defocused with glare and a ghost reflection.
+ * Photos per scenario. The kyc/ files are derived from id-card-male.jpeg / selfie-male.png / selfie-female-gray-bg.png:
+ * id-card-male-blurry = the card blurred until unreadable, selfie-two-people = selfie-male.png + selfie-female-gray-bg.png
+ * side by side, selfie-reflection = selfie-male.png defocused with glare and a ghost reflection.
  * A scenario whose files are missing is skipped.
  */
 export const kycScenarios: Record<KycScenarioKey, KycScenario> = {
@@ -46,8 +46,8 @@ export const kycScenarios: Record<KycScenarioKey, KycScenario> = {
     expected: { ocr: true, faceCompare: true, ai: true },
     photoDescription:
       "บัตรประชาชนชัดเจน + รูปถ่ายตัวเองชัดเจน เป็นคนเดียวกับบนบัตร",
-    // face.png is the same man as on the card in idCard2.jpeg.
-    photos: { idCard: "idCard2.jpeg", selfie: "face.png" },
+    // selfie-male.png is the same man as on the card in id-card-male.jpeg.
+    photos: { idCard: "id-card-male.jpeg", selfie: "selfie-male.png" },
     idCardFromApplicant: true,
   },
   B: {
@@ -56,7 +56,7 @@ export const kycScenarios: Record<KycScenarioKey, KycScenario> = {
     expected: { ocr: false, faceCompare: false, ai: false },
     photoDescription: "บัตรประชาชนไม่ชัดเจน + รูปถ่ายตัวเองมี 2 คน",
     photos: {
-      idCard: "kyc/idCard-blurry.jpeg",
+      idCard: "kyc/id-card-male-blurry.jpeg",
       selfie: "kyc/selfie-two-people.jpeg",
     },
   },
@@ -66,7 +66,7 @@ export const kycScenarios: Record<KycScenarioKey, KycScenario> = {
     expected: { ocr: true, faceCompare: false, ai: false },
     photoDescription:
       "บัตรประชาชนชัดเจน + รูปถ่ายตัวเองไม่ชัดเจน มีเงาสะท้อน",
-    photos: { idCard: "idCard2.jpeg", selfie: "kyc/selfie-reflection.jpeg" },
+    photos: { idCard: "id-card-male.jpeg", selfie: "kyc/selfie-reflection.jpeg" },
     idCardFromApplicant: true,
   },
   D: {
@@ -75,8 +75,8 @@ export const kycScenarios: Record<KycScenarioKey, KycScenario> = {
     expected: { ocr: true, faceCompare: false, ai: true },
     photoDescription:
       "บัตรประชาชนชัดเจน + รูปถ่ายตัวเองชัดเจน แต่เป็นคนละคนกับบนบัตร",
-    // face3.png is a woman — a different person from the man on the card.
-    photos: { idCard: "idCard2.jpeg", selfie: "face3.png" },
+    // selfie-female-gray-bg.png is a woman — a different person from the man on the card.
+    photos: { idCard: "id-card-male.jpeg", selfie: "selfie-female-gray-bg.png" },
     idCardFromApplicant: true,
   },
 };

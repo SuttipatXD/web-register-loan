@@ -76,7 +76,7 @@ export async function confirmOsmGuarantor(page: Page, data: LoanApplicationData,
   });
   await test.step('อสม.: ผู้ค้ำแนบบัตรและใบหน้า', async () => {
     await guarantor.skipCamera();
-    await guarantor.attachPhotos({ idCard, selfie: 'face.png' });
+    await guarantor.attachPhotos({ idCard, selfie: 'selfie-male.png' });
   });
   await test.step('อสม.: ผู้ค้ำยืนยันสัญญา', async () => {
     const end = await guarantor.confirmToEnd();

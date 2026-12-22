@@ -63,7 +63,7 @@ BASE_URL_OSM=https://app-sit.boontermeasycash.com:8443/register/osm
 - **ผู้สมัคร:** ชื่อ = ชื่อสินเชื่อ (`loanApplicantNames`) นามสกุล = "ทดสอบ" เช่น "แฮปปี้ทวีคูณ ทดสอบ"
 - **เลขบัตรประชาชน:** สุ่มใหม่ทุกครั้งที่รัน (ผ่าน checksum ฝั่งหน้าเว็บ) จาก [utils/loan/generateThaiId.ts](utils/loan/generateThaiId.ts)
 - **เบอร์โทร / รหัสหลังบัตร / รายได้ / ที่อยู่ / ผู้อ้างอิง:** แก้ได้ในไฟล์เดียวกัน
-- **รูปเอกสาร:** [utils/images/](utils/images/) (`idCard.png`, `face.png`, `other.png`)
+- **รูปเอกสาร:** [utils/images/](utils/images/) (`id-card-male.jpeg`, `selfie-male.png`, `supporting-document.png`)
 - ฟังก์ชัน `getPersonalInfo(product)` และ `getHappyTavikoonTestData()` คืน `null` ถ้าข้อมูลผู้สมัครไม่ครบ เทสจะ skip เอง
 
 เพิ่มสินเชื่อใหม่: เพิ่มชื่อใน `LoanProduct`, `loanApplicantNames` และ `creditAmountFor` แล้วเขียนเทสโดยเรียก `applyForLoan(page, { menuSlug, ... })` พร้อม `getLoanTestData('<ชื่อ>')` (ถ้าโฟลว์ต่างจากโฟลว์กลาง ให้เขียนเทสแยกแบบ `mobile.spec.ts`)

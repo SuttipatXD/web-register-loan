@@ -171,9 +171,9 @@ export class DocumentUploadPage extends BasePage {
       if (!fs.existsSync(file)) throw new Error(`Missing test image ${file}`);
       return file;
     };
-    const idCard = pick(photos.idCard ?? 'idCard2.jpeg');
-    const face = pick(photos.selfie ?? 'face.png');
-    const other = pick('other.png');
+    const idCard = pick(photos.idCard ?? 'id-card-male.jpeg');
+    const face = pick(photos.selfie ?? 'selfie-male.png');
+    const other = pick('supporting-document.png');
 
     // The checklist's file inputs mount progressively, and the documents-list answer (names,
     // required slots) arrives with them: wait until both are in, not a fixed time.
@@ -293,7 +293,7 @@ export class DocumentUploadPage extends BasePage {
       await this.waitForChecklistSettled(false);
       total += await this.attachToAllSlots(
         await this.fileInputs.count(),
-        () => this.imagePath('other.png'),
+        () => this.imagePath('supporting-document.png'),
         3,
         () => false,
         0 // supporting papers and car photos: no OCR / face check

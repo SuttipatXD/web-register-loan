@@ -172,7 +172,7 @@ test.describe(`[${currentLoanGroup}] เมนู ยืนยันการค
       notes.push({ type: 'รูปที่ใช้ (ผู้ค้ำ)', description: `${scenario.photoDescription} (${card}, ${scenario.photos.selfie})` });
 
       // 1) The loan that needs this guarantor. The applicant's own photos aren't under test here,
-      //    so they're the usual pass set (a card printed with the applicant's details + face.png).
+      //    so they're the usual pass set (a card printed with the applicant's details + selfie-male.png).
       const base = dataFor(guaranteeLoanProduct, kase);
       const guarantor = {
         ...base.personalInfo.guarantor!,
@@ -185,7 +185,7 @@ test.describe(`[${currentLoanGroup}] เมนู ยืนยันการค
         // The guarantor's name was changed above.
         await applyForProduct(page, guaranteeLoanProduct, loan, {
           recordGuarantor: false, // confirmed right below, nothing left waiting
-          kycPhotos: { idCard: applicantCard, selfie: 'face.png' },
+          kycPhotos: { idCard: applicantCard, selfie: 'selfie-male.png' },
         });
       });
 

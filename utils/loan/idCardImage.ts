@@ -7,14 +7,14 @@ import { MONTH_ABBR_TH } from '../thaiDate';
  * Builds a TEST ID-card photo whose printed details match what the applicant types, so the app's
  * OCR check can pass. OCR compares 4 fields with the form — ID number, first name, surname and
  * date of birth — and fails on any mismatch ("…ไม่ตรงกับที่กรอก"). This takes the synthetic card
- * template (utils/images/idCard2.jpeg), paints over those printed values and writes the
+ * template (utils/images/id-card-male.jpeg), paints over those printed values and writes the
  * applicant's in the same places. Rendering happens in a throwaway browser page (canvas), so no
  * image library is needed.
  *
  * For SIT testing of our own KYC flow only — the output goes to the test's output folder.
  */
 
-const TEMPLATE = path.join(__dirname, '..', 'images', 'idCard2.jpeg');
+const TEMPLATE = path.join(__dirname, '..', 'images', 'id-card-male.jpeg');
 
 /** The applicant details printed on the card — the same values typed on the form. */
 export interface IdCardHolder {
@@ -56,7 +56,7 @@ const CARD_DATE_EN = '400 41px Tahoma, Verdana, sans-serif';
 
 /**
  * Areas holding the template's own values (pixels of the 2390×1792 original, measured from
- * idCard2.jpeg). Labels such as "Name" / "เกิดวันที่" are outside them and kept.
+ * id-card-male.jpeg). Labels such as "Name" / "เกิดวันที่" are outside them and kept.
  */
 const CLEAR: Record<string, Rect> = {
   idNumber: { x: 1255, y: 543, w: 560, h: 75 },

@@ -580,7 +580,7 @@ export class OsmApplyPage extends BasePage {
     for (const id of ['registration_document', 'front_land_title_deed', 'back_land_title_deed', 'land_plot']) {
       const input = this.page.locator(`#${id}`);
       if (await input.count()) {
-        await input.setInputFiles(resolve('other.png'));
+        await input.setInputFiles(resolve('supporting-document.png'));
         await this.page.waitForTimeout(1_500);
       }
     }
@@ -590,7 +590,7 @@ export class OsmApplyPage extends BasePage {
     // Car loan: a second page asks for the motorcycle's documents (compulsory insurance, tax, registration copy).
     const carDocs = ['compulsory_motor_insurance', 'copy_tax_payment', 'copy_car_registration'];
     if (await succeeds(this.page.getByText('ภาพถ่าย พ.ร.บ.').waitFor({ state: 'visible', timeout: 10_000 }))) {
-      for (const id of carDocs) await this.attachDocument(id, resolve('other.png'));
+      for (const id of carDocs) await this.attachDocument(id, resolve('supporting-document.png'));
       // (the page needs a moment after the last upload before "ถัดไป" turns on)
       await this.next().click({ timeout: 60_000 });
       // Then a page for the photos of the motorcycle (front, left, right, back), which are not required.
@@ -599,7 +599,7 @@ export class OsmApplyPage extends BasePage {
       }
       // Last: the chassis number and the mileage, and the consent to the company taking the motorcycle if unpaid.
       await this.page.getByText('ภาพเลขตัวถัง').waitFor({ state: 'visible', timeout: 15_000 });
-      for (const id of ['VIN_picture', 'mileage_car_picture']) await this.attachDocument(id, resolve('other.png'));
+      for (const id of ['VIN_picture', 'mileage_car_picture']) await this.attachDocument(id, resolve('supporting-document.png'));
       await this.page.locator('#is_consent_repossessed_the_car').evaluate((box) => (box as HTMLInputElement).checked || (box as HTMLInputElement).click());
       await this.page.getByRole('button', { name: 'ยืนยัน', exact: true }).click({ timeout: 60_000 });
     }

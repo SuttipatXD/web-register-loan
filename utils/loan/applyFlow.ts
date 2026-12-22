@@ -41,7 +41,7 @@ export interface ApplyFlowOptions {
    * form has no guarantor section. Default false.
    */
   confirmGuarantor?: boolean;
-  /** ID-card / selfie photos to upload; defaults to idCard2.jpeg + face.png. */
+  /** ID-card / selfie photos to upload; defaults to id-card-male.jpeg + selfie-male.png. */
   kycPhotos?: KycPhotos;
   /** Documents (by part of their name) to leave empty, e.g. PASSBOOK_DOCUMENT. */
   skipDocuments?: string[];

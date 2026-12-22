@@ -20,7 +20,7 @@ export interface StorefrontFlowOptions {
   product?: StorefrontChoice;
   personalInfo: PersonalInfo;
   applicationDetails: ApplicationDetails;
-  /** ID-card / selfie photos to upload; defaults to idCard2.jpeg + face.png. */
+  /** ID-card / selfie photos to upload; defaults to id-card-male.jpeg + selfie-male.png. */
   kycPhotos?: KycPhotos;
   /**
    * tgf (มือถือทันใจ): the application comes first; its result page then asks "กรุณาเลือกมือถือที่ต้องการ"

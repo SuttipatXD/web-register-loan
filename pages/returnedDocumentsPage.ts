@@ -218,7 +218,7 @@ export class ReturnedDocumentsPage extends BasePage {
         (r) => r.request().method() === 'POST' && ['xhr', 'fetch'].includes(r.request().resourceType()),
         { timeout: 15_000 },
       );
-      await input.setInputFiles(path.join(IMAGES_DIR, 'other.png'));
+      await input.setInputFiles(path.join(IMAGES_DIR, 'supporting-document.png'));
       await succeeds(uploaded);
       attached++;
     }

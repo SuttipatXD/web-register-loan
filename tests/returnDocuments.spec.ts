@@ -46,14 +46,14 @@ const image = (name: string): string => {
   if (!fs.existsSync(file)) throw new Error(`Missing test image ${file}`);
   return file;
 };
-// The portal rejects files over 2 MB ("ไฟล์ต้องมีขนาดไม่เกิน 2 MB"), so idCard2.jpeg / face.png can't be used.
+// The portal rejects files over 2 MB ("ไฟล์ต้องมีขนาดไม่เกิน 2 MB"), so id-card-male.jpeg / selfie-male.png can't be used.
 /** Label only: the clear card is drawn per contract (utils/loan/idCardImage.ts) and prints the applicant's own details. */
 const CLEAR_ID_CARD = 'บัตรที่พิมพ์ตามข้อมูลผู้สมัคร';
-const BLURRY_ID_CARD = 'kyc/idCard-blurry.jpeg';
-const FACE_ONE = 'face-under2mb.jpeg'; // face.png resized/recompressed to 0.16 MB
+const BLURRY_ID_CARD = 'kyc/id-card-male-blurry.jpeg';
+const FACE_ONE = 'selfie-male-under-2mb.jpeg'; // selfie-male.png resized/recompressed to 0.16 MB
 const FACE_TWO_PEOPLE = 'kyc/selfie-two-people.jpeg';
-const FACE_OTHER_PERSON = 'face2.png'; // a woman — not the man on idCard2 / face.png
-const FACE_NONE = 'kyc/no-face.jpeg'; // landscape, nobody in it
+const FACE_OTHER_PERSON = 'selfie-female-red-bg.png'; // a woman — not the man on id-card-male / selfie-male.png
+const FACE_NONE = 'kyc/selfie-no-face.jpeg'; // landscape, nobody in it
 
 // ---------- ข้อความที่หน้าเว็บแสดง ----------
 
@@ -434,8 +434,8 @@ test.describe(`[${currentLoanGroup}] แนบเอกสารเพิ่ม�
 
   // ---------- รูปที่ระบบใช้เปรียบเทียบ (TC_030, 032, 033) ----------
   // The original photos are chosen so that "old image" and "new image" give different answers:
-  // idCard2 = a man, face.png = the same man, face2.png = a woman.
-  const WRONG_FACE_AT_APPLY = { idCard: 'idCard2.jpeg', selfie: 'face2.png' };
+  // id-card-male = a man, selfie-male.png = the same man, selfie-female-red-bg.png = a woman.
+  const WRONG_FACE_AT_APPLY = { idCard: 'id-card-male.jpeg', selfie: 'selfie-female-red-bg.png' };
 
   test('TC_030 ผู้กู้: ตีกลับ 2 รูป ระบบต้องใช้รูปที่เพิ่งอัปโหลดมาเปรียบเทียบ ไม่ดึงรูปเก่า', async ({ page }) => {
     describeCase({

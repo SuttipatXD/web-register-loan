@@ -36,7 +36,7 @@ const STEP_TIMEOUT_MS = 90_000;
 const PORTAL_MAX_BYTES = 1_900_000;
 const JPEG_QUALITIES = [0.85, 0.75, 0.65, 0.55];
 /** Photo the system keeps as the face when a test does not pick another one. */
-const DEFAULT_SELFIE = 'face.png';
+const DEFAULT_SELFIE = 'selfie-male.png';
 
 export const canReturnInBackOffice = (): boolean =>
   Boolean(process.env.BO_USERNAME && process.env.BO_PASSWORD);
