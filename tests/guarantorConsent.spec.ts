@@ -19,7 +19,7 @@ test.describe.configure({ mode: 'default', timeout: 240_000 });
 // Guarantor's KYC photos: scenario A (everything passes), so only the consent flow is under test.
 const scenario = kycScenarios.A;
 
-test(`[${currentLoanGroup}] ผู้ค้ำยืนยันการค้ำประกันสินเชื่อได้สำเร็จ ด้วยผู้ค้ำจาก testData หรือจากการสมัครสินเชื่อล่าสุด`, async ({ page, browser }) => {
+test(`[${currentLoanGroup}] ผู้ค้ำยืนยันการค้ำประกันสินเชื่อได้สำเร็จ ด้วยผู้ค้ำจาก testData หรือจากการสมัครสินเชื่อล่าสุด`, async ({ page }) => {
   // A guarantor filled in testData wins; otherwise the one named in the latest loan application that succeeded.
   const filled = personalInfo.guarantor?.idNumber && personalInfo.guarantor?.primaryPhone ? personalInfo.guarantor : undefined;
   const last = filled ? null : loadLastGuarantor(currentLoanGroup);
@@ -44,13 +44,7 @@ test(`[${currentLoanGroup}] ผู้ค้ำยืนยันการค้�
   );
 
   try {
-    await confirmGuarantorOf(page, {
-      titlePrefix: personalInfo.titlePrefix,
-      dateOfBirth: personalInfo.dateOfBirth,
-      firstname: '',
-      surname: '',
-      ...guarantor!,
-    });
+    await confirmGuarantorOf(page, guarantor!);
   } catch (error) {
     if (!(error instanceof GuaranteeNotFoundError)) throw error;
     test.skip(true, `ไม่พบข้อมูล: ไม่มีสัญญารอยืนยันของผู้ค้ำ ${guarantor!.idNumber} / ${guarantor!.primaryPhone} ต้องสมัครสินเชื่อใหม่ก่อน`);

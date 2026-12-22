@@ -40,7 +40,7 @@ uat-tools ผูกได้แค่ 2 ธนาคาร สองเคสน
 ## 2. งานที่ทำแล้ว
 
 ### 2.1 สคริปต์ทดสอบ
-- ไฟล์: `tests/confirmDebit.spec.ts` · หน้า uat-tools: `pages/bewalletUatToolsPage.ts` · ตัวอ่านผล: `utils/loan/confirmDebitResult.ts` · ยกเลิกสัญญา: `utils/loan/cancelContract.ts`
+- ไฟล์: `tests/confirmDebit.spec.ts` · หน้า uat-tools: `pages/bewalletUatToolsPage.ts` · ตัวอ่านผล: `utils/loan/confirmDebitResult.ts` · ยกเลิกสัญญา: `api/cancelContract.ts`
 - แต่ละเคส: สร้างสมาชิก BeWallet ด้วยเลขบัตรสุ่ม → ผูกธนาคาร → สมัครสินเชื่อจนสำเร็จ (วาดข้อมูลสุ่มลงรูปบัตรก่อนแนบ) → ตรวจธนาคารที่ถูกส่ง
 - **10 สถานการณ์ × 8 คู่กลุ่ม/ประเภท = 80 เคส** แต่ละกลุ่มใช้ประเภทสินเชื่อคนละประเภท ยกเว้น อสม. ที่ทดสอบ 2 ประเภท (สุขใจและมือถือทันใจ) ไม่มีเคสที่ถูกข้าม
 - เลขเคสคือ `<สถานการณ์>-<ลำดับคู่กลุ่ม/ประเภท>` เช่น `TC_003-07` เลขเดิมทุกครั้งที่รัน

@@ -6,7 +6,11 @@ import { defineConfig, devices } from '@playwright/test';
  */
 import dotenv from 'dotenv';
 import path from 'path';
+import { resolveLoanGroup } from './utils/loan/loanGroup';
 dotenv.config({ path: path.resolve(__dirname, '.env'), quiet: true });
+
+// Stop before any test when LOAN_GROUP is mistyped or has no URL in .env.
+resolveLoanGroup();
 
 /**
  * See https://playwright.dev/docs/test-configuration.

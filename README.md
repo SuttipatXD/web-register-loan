@@ -35,7 +35,8 @@ BASE_URL_OSM=https://app-sit.boontermeasycash.com:8443/register/osm
 ```
 
 ตัวแปร `LOAN_GROUP` (`moih` / `osm` / `subdistrict` / `ddpm` / `rpho` / `rpho_other` / `fda`) เป็นตัวเลือกว่าใช้ `BASE_URL_<กลุ่ม>` ตัวไหน ถ้าไม่ตั้งจะใช้ `BASE_URL` และถ้าไม่มีอีกจะใช้ค่า default ของ moih
-การเลือกทำใน [pages/basePage.ts](pages/basePage.ts) เพิ่มกลุ่มใหม่ได้โดยเพิ่ม `BASE_URL_<ชื่อ>` แล้วเพิ่ม script
+ถ้าพิมพ์ชื่อกลุ่มผิด หรือกลุ่มนั้นยังไม่มี `BASE_URL_<กลุ่ม>` ใน `.env` เทสจะหยุดทันทีพร้อมบอกชื่อกลุ่มที่ใช้ได้
+การเลือกทำใน [utils/loan/loanGroup.ts](utils/loan/loanGroup.ts) เพิ่มกลุ่มใหม่ได้โดยเพิ่ม `BASE_URL_<ชื่อ>` ใน `.env`
 
 ## คำสั่งรันเทส
 
@@ -52,6 +53,8 @@ BASE_URL_OSM=https://app-sit.boontermeasycash.com:8443/register/osm
 | `npm test` | ทั้งหมด ใช้ `BASE_URL` / ค่า default |
 | `npm run test:headed` | เปิดเบราว์เซอร์ให้เห็นระหว่างรัน |
 | `npm run report` | เปิดรายงาน HTML |
+| `npm run check` | ตรวจโค้ด (TypeScript + ESLint) โดยไม่รันเทส ใช้ก่อน commit |
+| `npm run format -- <ไฟล์>` | จัดรูปแบบไฟล์ที่ระบุด้วย Prettier |
 
 ตัวอย่างรันเทสเดียวแบบเห็นหน้าจอ: `LOAN_GROUP=moih npx playwright test tests/mobile.spec.ts --headed`
 (คำสั่งตั้งตัวแปรนำหน้าแบบนี้ใช้ได้บน macOS/Linux; บน Windows ต้องใช้ `cross-env`)
@@ -72,6 +75,8 @@ BASE_URL_OSM=https://app-sit.boontermeasycash.com:8443/register/osm
 
 ```
 tests/                  เทสของแต่ละสินเชื่อ
+api/                    เรียก API โดยตรง ไม่ผ่านหน้าเว็บ (ไฟล์ละ 1 API)
+  cancelContract.ts       ยกเลิกสัญญาทดสอบ (loan_cancel.php)
 pages/                  Page Object ของแต่ละหน้า
   BasePage.ts             เลือก base URL ตาม LOAN_GROUP
   MobileLoanCheckPage.ts  ฟอร์มตรวจสอบคุณสมบัติของมือถือผ่อนสินค้า

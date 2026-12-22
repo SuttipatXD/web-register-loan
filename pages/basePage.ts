@@ -1,14 +1,12 @@
 import { Page } from '@playwright/test';
+import { resolveBaseURL } from '../utils/loan/loanGroup';
 import { succeeds } from '../utils/wait';
 
 export class BasePage {
   readonly page: Page;
   // Full URL of the loan group landing page (e.g. https://host/register/moih).
-  // LOAN_GROUP (moih, osm, ...) picks BASE_URL_<GROUP> from .env; falls back to BASE_URL.
-  readonly baseURL =
-    (process.env.LOAN_GROUP && process.env[`BASE_URL_${process.env.LOAN_GROUP.toUpperCase()}`]) ||
-    process.env.BASE_URL ||
-    'https://app-sit.boontermeasycash.com:8443/register/moih';
+  // LOAN_GROUP (moih, osm, ...) picks BASE_URL_<GROUP> from .env, see utils/loan/loanGroup.ts.
+  readonly baseURL = resolveBaseURL();
 
   constructor(page: Page) {
     this.page = page;

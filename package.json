@@ -5,6 +5,10 @@
   "main": "index.js",
   "scripts": {
     "clean": "rm -rf playwright-report test-results test-reports",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint . --cache --cache-location node_modules/.cache/eslint/",
+    "check": "npm run typecheck && npm run lint",
+    "format": "prettier --write",
     "test": "playwright test",
     "test:moih": "LOAN_GROUP=moih playwright test",
     "test:subdistrict": "LOAN_GROUP=subdistrict playwright test",
@@ -88,8 +92,14 @@
   "license": "ISC",
   "type": "commonjs",
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.63.0",
     "@types/node": "^26.5.0",
-    "dotenv": "^17.4.2"
+    "dotenv": "^17.4.2",
+    "eslint": "^10.17.0",
+    "eslint-plugin-playwright": "^2.12.3",
+    "prettier": "^3.10.3",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.77.0"
   }
 }

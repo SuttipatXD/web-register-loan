@@ -7,7 +7,7 @@ import { describeCase } from '../utils/describeCase';
 import { SKIP_NO_PERSONAL_INFO, PERSONAL_INFO_PREREQUISITE } from '../utils/constants';
 import { BewalletUatToolsPage, BewalletBank } from '../pages/bewalletUatToolsPage';
 import { drawCardForTest } from '../utils/loan/idCardImage';
-import { cancelContract, missingCancelSettings } from '../utils/loan/cancelContract';
+import { cancelContract, missingCancelSettings } from '../api/cancelContract';
 import { BANK_CODE, expectBanksSent, hasHook, readDebitRecords } from '../utils/loan/confirmDebitResult';
 
 /**
@@ -43,8 +43,6 @@ interface Member {
   product: LoanProduct;
 }
 
-const label = (banks: BewalletBank[]): string => banks.join(' แล้ว ') || '(ไม่ผูก)';
-
 async function bind(m: Member, banks: BewalletBank[], note: string): Promise<void> {
   for (const bank of banks) {
     const r = await m.tool!.addBank(bank);
@@ -68,7 +66,7 @@ interface Setup {
    * An ID number whose BeWallet member was prepared beforehand with the banks the case needs (what
    * uat-tools cannot bind: another bank, three banks). Used as is for the application and the card;
    * no member is created or bound. SIT takes one application per ID number, so once the case has
-   * run the contract is cancelled (utils/loan/cancelContract.ts) and the ID can be used again.
+   * run the contract is cancelled (api/cancelContract.ts) and the ID can be used again.
    */
   fixedId?: string;
 }
@@ -86,7 +84,6 @@ async function withApplied(
   const idNumber = data!.personalInfo.idNumber;
   test.info().annotations.push({ type: 'ข้อมูลที่ใช้', description: `เลขบัตร ${idNumber}` });
 
-  let applied = false;
   let m0: () => Member = () => ({ idNumber, data: data!, page, request, browser, product });
   // BeWallet's tool in its own (desktop-size) context, away from the phone-size loan page.
   const toolContext = setup.fixedId ? undefined : await browser.newContext();
@@ -113,7 +110,6 @@ async function withApplied(
       });
     }
     await test.step('สมัครสินเชื่อจนสำเร็จ', () => applyLoan(m));
-    applied = true;
     await body(m);
   } finally {
     await toolContext?.close();
@@ -174,7 +170,7 @@ function startCase(c: CaseInfo): void {
  * Members prepared in BeWallet beforehand for the scenarios uat-tools cannot set up (another bank,
  * three banks). SIT takes one application per ID, so each such scenario reuses ONE ID, one product
  * after another: the contract is cancelled before applying and again after the run
- * (utils/loan/cancelContract.ts).
+ * (api/cancelContract.ts).
  */
 const PREPARED_ID = {
   otherBank: '1181246696581',

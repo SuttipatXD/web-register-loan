@@ -2,6 +2,7 @@ import { PersonalInfo, ApplicationDetails, LoanApplicationData } from "./types";
 import type { AccidentInsuranceApplicant } from "../../pages/accidentInsurancePage";
 import { sharedInsuranceInfo } from "./insurance";
 import { generateThaiIdNumber } from "./generateThaiId";
+import { resolveLoanGroup } from "./loanGroup";
 
 /**
  * SYNTHETIC PLACEHOLDER DATA — not a real person.
@@ -69,7 +70,7 @@ const applicantOverrides: Partial<Record<LoanProduct, Partial<PersonalInfo>>> =
   };
 
 /** The loan group under test (LOAN_GROUP env var), e.g. "moih", "ddpm"; defaults to "moih". */
-export const currentLoanGroup = (process.env.LOAN_GROUP || "moih").toLowerCase();
+export const currentLoanGroup = resolveLoanGroup();
 
 /**
  * What to pick on the storefront (product list → product detail), per product and loan group.

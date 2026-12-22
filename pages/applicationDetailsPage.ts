@@ -3,30 +3,7 @@ import { typeInto } from '../utils/typeInto';
 import { BasePage } from './basePage';
 import { pollUntil } from '../utils/wait';
 import { openBirthdayDialog } from './birthdayPicker';
-
-export interface Address {
-  provinceLabel: string;
-  houseNumber: string;
-  moo?: string;
-  soi?: string;
-  road?: string;
-}
-
-export interface ReferenceContact {
-  firstname: string;
-  lastname: string;
-  phone: string;
-}
-
-export interface ApplicationDetails {
-  homeAddress: Address;
-  monthlyDebtDeduction: string;
-  bankAccountNumber: string;
-  bankBranch: string;
-  reference1: ReferenceContact;
-  reference2: ReferenceContact;
-  reference3: ReferenceContact;
-}
+import type { Address, ApplicationDetails, ReferenceContact } from '../utils/loan/types';
 
 /**
  * Large "additional application details" form shown after the PDPA consent page: referral
