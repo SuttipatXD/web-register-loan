@@ -8,6 +8,7 @@ import { PersonalInfo, ApplicationDetails } from "./types";
 import { currentLoanGroup, StorefrontChoice } from "./testData";
 import { KycPhotos } from "../../pages/documentUploadPage";
 import { attachAndSubmit, confirmOtpAndExpectSuccess, openDocuments } from "./commonSteps";
+import { recordBankChoices } from "./bankChoices";
 
 export interface StorefrontFlowOptions {
   /** Where the flow starts: a banner on the group landing page, or a product menu page. */
@@ -94,6 +95,7 @@ export async function applyForStorefrontLoan(
   await page.waitForURL(`**/register/${currentLoanGroup}/form`);
   const detailsPage = new ApplicationDetailsPage(page);
   await detailsPage.fill(options.applicationDetails);
+  await recordBankChoices(page);
   await detailsPage.submitAndContinue();
 
   await attachAndSubmit(await openDocuments(page), options.kycPhotos);

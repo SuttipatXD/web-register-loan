@@ -12,6 +12,7 @@ import { confirmGuarantorOf } from './guaranteeFlow';
 import { currentLoanGroup } from './testData';
 import { attachAndSubmit, confirmOtpAndExpectSuccess, openDocuments } from './commonSteps';
 import { IMAGES_DIR } from '../constants';
+import { recordBankChoices } from './bankChoices';
 
 export interface ApplyFlowOptions {
   /** Menu page slug: /menu/<slug>, also the alt text of its "สมัครเลย" banner. */
@@ -95,6 +96,7 @@ export async function applyForLoan(page: Page, options: ApplyFlowOptions): Promi
   await page.waitForURL('**/form');
   const detailsPage = new ApplicationDetailsPage(page);
   await detailsPage.fill(data.applicationDetails);
+  await recordBankChoices(page);
   await detailsPage.submitAndContinue();
 
   const documentUploadPage = await openDocuments(page);

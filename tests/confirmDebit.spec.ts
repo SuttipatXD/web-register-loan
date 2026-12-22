@@ -325,15 +325,47 @@ const scenarios: Scenario[] = [
   },
 ];
 
+/**
+ * CD_PRODUCT=<product> runs the scenarios with that loan product for the current group instead of the
+ * group's own pair(s), e.g. CD_PRODUCT=happyTavikoon LOAN_GROUP=moih. Those cases are numbered
+ * `<scenario>-<group>-<product>` (not one of the 80 numbered cases of the UAT sheet).
+ */
+const PRODUCT_NAMES: Record<LoanProduct, string> = {
+  happyTavikoon: 'เงินสดสุขใจ',
+  mobileInstallment: 'ผ่อนมือถือ',
+  mobileTanjai: 'มือถือทันใจ',
+  applianceLoan: 'เครื่องใช้ไฟฟ้า',
+  kasetSukjai: 'เกษตรสุขใจ',
+  carTitleLoan: 'ทะเบียนรถแลกเงิน',
+  landTitleLoan: 'โฉนดแลกเงิน',
+};
+const chosenProduct = process.env.CD_PRODUCT as LoanProduct | undefined;
+if (chosenProduct && !(chosenProduct in PRODUCT_NAMES)) {
+  throw new Error(`CD_PRODUCT ต้องเป็นหนึ่งใน: ${Object.keys(PRODUCT_NAMES).join(', ')}`);
+}
+const RUN_PAIRS = chosenProduct
+  ? [
+      {
+        pair: {
+          group: currentLoanGroup,
+          groupName: PAIRS.find((p) => p.group === currentLoanGroup)?.groupName ?? currentLoanGroup,
+          product: chosenProduct,
+          productName: PRODUCT_NAMES[chosenProduct],
+        },
+        suffix: `${currentLoanGroup}-${chosenProduct}`,
+      },
+    ]
+  : PAIRS.map((pair, index) => ({ pair, suffix: String(index + 1).padStart(2, '0') }));
+
 // The case number is `<scenario>-<position of the group/product pair>`, the same in every run (LOAN_GROUP only
 // picks which group runs), e.g. TC_003-07 = scenario TC_003 for the 7th/8th pair (อสม.).
 for (const sc of scenarios) {
   // Scenarios with a fixed ID number run one after another (a single worker), not in parallel.
   const group = (fn: () => void) => (sc.fixedId ? test.describe(`${sc.id} เลขบัตรกำหนดเอง`, () => { test.describe.configure({ mode: 'default' }); fn(); }) : fn());
   group(() => {
-    PAIRS.forEach((pair, index) => {
+    RUN_PAIRS.forEach(({ pair, suffix }) => {
       if (pair.group !== currentLoanGroup) return;
-      const id = `${sc.id}-${String(index + 1).padStart(2, '0')}`;
+      const id = `${sc.id}-${suffix}`;
       const title = `${sc.title} · กลุ่ม ${pair.groupName} · ${pair.productName}`;
       test(`${id} ${title}`, async ({ page, browser, request }) => {
         startCase({ id, title, steps: `${sc.steps} (กลุ่ม ${pair.groupName} ประเภท ${pair.productName})`, expected: sc.expected });

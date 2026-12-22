@@ -8,6 +8,7 @@ import { InsurancePage } from './insurancePage';
 import { confirmOtpAndExpectSuccess } from '../utils/loan/commonSteps';
 import { IMAGES_DIR } from '../utils/constants';
 import { succeeds } from '../utils/wait';
+import { recordBankChoices } from '../utils/loan/bankChoices';
 import type { KycPhotos } from './documentUploadPage';
 import type { LoanApplicationData } from '../utils/loan/types';
 
@@ -393,6 +394,7 @@ export class OsmApplyPage extends BasePage {
     };
     this.page.on('response', listen);
     try {
+      await recordBankChoices(this.page, this.lenient && this.constructor.name !== 'OsmApplyPage' ? 'ผู้ค้ำ' : 'ผู้กู้');
       await this.page.locator(sendButton).click();
       const confirm = this.page.locator(`button:not(${sendButton}):not([disabled])`).filter({ hasText: confirmText });
       const deadline = Date.now() + 60_000;

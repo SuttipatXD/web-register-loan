@@ -1,4 +1,4 @@
-import { Page, Locator, expect } from '@playwright/test';
+import { Page, Locator, expect, test } from '@playwright/test';
 import { typeInto } from '../utils/typeInto';
 import { BasePage } from './basePage';
 import { pollUntil } from '../utils/wait';
@@ -327,11 +327,8 @@ export class ApplicationDetailsPage extends BasePage {
     await this.appointmentYearSelect.selectOption({ index: 1 });
     await this.appointmentMonthSelect.selectOption({ index: 1 });
 
-    // Not present on the มือถือผ่อนสินค้า form.
-    if (await this.bankAccountNumberInput.count()) {
-      await typeInto(this.bankAccountNumberInput, info.bankAccountNumber);
-      await typeInto(this.bankBranchInput, info.bankBranch);
-    }
+    // Not present on the มือถือผ่อนสินค้า / เครื่องใช้ไฟฟ้า forms.
+    if (await this.bankAccountNumberInput.count()) await this.fillPayeeAccount(info);
 
     await this.fillReference(
       info.reference1,
@@ -391,12 +388,39 @@ export class ApplicationDetailsPage extends BasePage {
     await typeInto(this.monthlyDebtDeductionInput, info.monthlyDebtDeduction);
     await this.appointmentYearSelect.selectOption({ index: 1 });
     await this.appointmentMonthSelect.selectOption({ index: 1 });
-    await typeInto(this.bankAccountNumberInput, info.bankAccountNumber);
-    await typeInto(this.bankBranchInput, info.bankBranch);
+    await this.fillPayeeAccount(info);
 
     for (const consent of ['#is_consent_refer2', '#confirm_2', '#confirm_4']) {
       await this.page.locator(consent).check();
     }
+  }
+
+  /**
+   * The bank the loan is paid into and the account number. The form offers กรุงไทย (preselected) and
+   * ธ.ก.ส., and takes 10 digits for กรุงไทย and 12 for ธ.ก.ส. (it changes the box's maxlength when the
+   * bank changes; verified on SIT 18/12/2026, moih and rpho). The bank is picked at random so both are
+   * covered over the runs, and the account number gets the length that bank takes. Both are noted in
+   * the report. A form without the bank list (one bank only) keeps it and still gets the right length.
+   */
+  private async fillPayeeAccount(info: ApplicationDetails): Promise<void> {
+    const bank = this.page.locator('#bank_id');
+    if ((await bank.count()) && (await bank.isEnabled())) {
+      const banks = await bank.locator('option').evaluateAll((options) =>
+        options.map((o) => (o as HTMLOptionElement).value).filter((v) => v !== ''),
+      );
+      if (banks.length > 1) await bank.selectOption(banks[Math.floor(Math.random() * banks.length)]);
+    }
+    const bankName = (await bank.count()) ? ((await bank.locator('option:checked').textContent()) ?? '').trim() : '';
+    // The box's own maxlength is the number of digits the chosen bank takes (fallback: กรุงไทย 10, ธ.ก.ส. 12).
+    const byBank: Record<string, number> = { '3': 10, '5': 12 };
+    const maxLength = await this.bankAccountNumberInput.evaluate((input) => (input as HTMLInputElement).maxLength);
+    const bankId = (await bank.count()) ? await bank.inputValue() : '';
+    const digits = maxLength > 0 ? maxLength : byBank[bankId] ?? info.bankAccountNumber.length;
+    const account = String(1 + Math.floor(Math.random() * 9)) + Array.from({ length: digits - 1 }, () => Math.floor(Math.random() * 10)).join('');
+    await typeInto(this.bankAccountNumberInput, account);
+    await expect(this.bankAccountNumberInput, `เลขบัญชีต้องเป็น ${digits} หลักตามธนาคาร ${bankName}`).toHaveValue(account);
+    await typeInto(this.bankBranchInput, info.bankBranch);
+    test.info().annotations.push({ type: 'บัญชีรับเงิน (สุ่มธนาคาร)', description: `${bankName || '(ไม่มีช่องเลือกธนาคาร)'} · ${account} (${digits} หลัก)` });
   }
 
   /**
